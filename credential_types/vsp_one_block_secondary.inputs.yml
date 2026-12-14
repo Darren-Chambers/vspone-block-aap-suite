@@ -1,6 +1,6 @@
 ---
 # AAP: Administration -> Credential Types -> Add
-# Name: VSP | Array Secondary
+# Name: Storage Toolkit | Array Secondary
 # Paste this file into "Input configuration"
 # Identical fields to Primary; a separate type lets a job template attach both arrays.
 fields:

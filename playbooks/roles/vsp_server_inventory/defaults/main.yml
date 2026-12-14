@@ -1,6 +1,6 @@
 ---
 # Inventory that holds the server records. Looked up by name unless an id is given.
-vsp_server_inventory_name: "VSP | Servers"
+vsp_server_inventory_name: "Storage Toolkit | Servers"
 vsp_server_inventory_id: 0
 
 # Input, set by the calling playbook

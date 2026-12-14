@@ -3,7 +3,7 @@ galaxy_info:
   role_name: vsp_server_inventory
   namespace: vspone_block_aap_suite
   author: Hitachi Vantara
-  description: Plans and applies server records in the AAP "VSP | Servers" inventory
+  description: Plans and applies server records in the AAP "Storage Toolkit | Servers" inventory
   license: Apache-2.0
   min_ansible_version: "2.16"
   platforms:

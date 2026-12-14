@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 PREFIX = "/api/controller/v2"
 STATE = {
-    "inventories": {1: {"id": 1, "name": "VSP | Servers"}},
+    "inventories": {1: {"id": 1, "name": "Storage Toolkit | Servers"}},
     "hosts": {},
     "groups": {},
     "group_hosts": {},     # group id -> set(host id)

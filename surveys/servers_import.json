@@ -1,5 +1,5 @@
 {
-  "name": "VSP | Servers | Import",
+  "name": "Storage Toolkit | Servers | Import",
   "description": "Paste a VSP360 server export (CSV or JSON) or the extended format.",
   "spec": [
     {

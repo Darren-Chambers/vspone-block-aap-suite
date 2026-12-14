@@ -1,6 +1,6 @@
 # Design: servers
 
-A **server** is anything that consumes storage: a physical host, an ESXi host, a VM with RDM, and so on. The suite stores each server as **one host in the AAP inventory `VSP | Servers`**, which gives RBAC, a UI, audit history and, later, host logins without anything new to run.
+A **server** is anything that consumes storage: a physical host, an ESXi host, a VM with RDM, and so on. The suite stores each server as **one host in the AAP inventory `Storage Toolkit | Servers`**, which gives RBAC, a UI, audit history and, later, host logins without anything new to run.
 
 ## Server record (schema 1)
 

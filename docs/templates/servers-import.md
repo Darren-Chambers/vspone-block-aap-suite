@@ -1,4 +1,4 @@
-# VSP | Servers | Import
+# Storage Toolkit | Servers | Import
 
 Bulk-registers servers from pasted CSV or JSON. A **VSP360 server export imports unchanged**.
 

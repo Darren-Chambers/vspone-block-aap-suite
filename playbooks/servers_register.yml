@@ -1,10 +1,10 @@
 ---
-# Job template: VSP | Servers | Register
+# Job template: Storage Toolkit | Servers | Register
 # Survey:       surveys/servers_register.json
-# Credentials:  Red Hat Ansible Automation Platform (writes the "VSP | Servers" inventory)
+# Credentials:  Red Hat Ansible Automation Platform (writes the "Storage Toolkit | Servers" inventory)
 # Registers or updates one server. Dry run by default.
 
-- name: VSP | Servers | Register
+- name: Storage Toolkit | Servers | Register
   hosts: localhost
   connection: local
   gather_facts: false

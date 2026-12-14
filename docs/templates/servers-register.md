@@ -1,6 +1,6 @@
-# VSP | Servers | Register
+# Storage Toolkit | Servers | Register
 
-Registers one server in the `VSP | Servers` inventory, or updates it.
+Registers one server in the `Storage Toolkit | Servers` inventory, or updates it.
 
 - **Playbook:** `playbooks/servers_register.yml`
 - **Credentials:** `Red Hat Ansible Automation Platform` (writes the inventory)

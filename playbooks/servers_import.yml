@@ -1,11 +1,11 @@
 ---
-# Job template: VSP | Servers | Import
+# Job template: Storage Toolkit | Servers | Import
 # Survey:       surveys/servers_import.json
-# Credentials:  Red Hat Ansible Automation Platform (writes the "VSP | Servers" inventory)
+# Credentials:  Red Hat Ansible Automation Platform (writes the "Storage Toolkit | Servers" inventory)
 # Bulk-registers servers from pasted CSV or JSON. Accepts VSP360 server exports
 # unchanged, plus optional extended columns (see docs/templates/servers-import.md).
 
-- name: VSP | Servers | Import
+- name: Storage Toolkit | Servers | Import
   hosts: localhost
   connection: local
   gather_facts: false

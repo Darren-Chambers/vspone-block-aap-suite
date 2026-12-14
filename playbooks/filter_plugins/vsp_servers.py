@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Server record filters for vspone-block-aap-suite.
 
-A *server* is stored as one host in the AAP inventory "VSP | Servers".
+A *server* is stored as one host in the AAP inventory "Storage Toolkit | Servers".
 These filters turn survey input or a VSP360-style CSV/JSON import into
 validated server records, and compare them with the inventory to build
 a plan of AAP API changes. All parsing and validation lives here so that

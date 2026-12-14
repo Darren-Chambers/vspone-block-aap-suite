@@ -1,10 +1,10 @@
 {
-  "name": "VSP | Servers | Register",
+  "name": "Storage Toolkit | Servers | Register",
   "description": "Register a server for storage allocation. Only name, OS type and one identifier are required.",
   "spec": [
     {
       "question_name": "Server name",
-      "question_description": "Letters, digits, '.', '_' or '-'; up to 64 characters. Becomes the host name in the 'VSP | Servers' inventory.",
+      "question_description": "Letters, digits, '.', '_' or '-'; up to 64 characters. Becomes the host name in the 'Storage Toolkit | Servers' inventory.",
       "variable": "srv_name",
       "type": "text",
       "required": true,

@@ -1,6 +1,6 @@
 ---
 # AAP: Administration -> Credential Types -> Add
-# Name: VSP | Array Primary
+# Name: Storage Toolkit | Array Primary
 # Paste this file into "Input configuration"
 fields:
   - id: address

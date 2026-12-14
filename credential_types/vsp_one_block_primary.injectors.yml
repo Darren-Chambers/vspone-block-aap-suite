@@ -1,5 +1,5 @@
 ---
-# Paste this file into "Injector configuration" for: VSP | Array Primary
+# Paste this file into "Injector configuration" for: Storage Toolkit | Array Primary
 file:
   template.ca_cert: "{{ ca_cert }}"
 extra_vars:

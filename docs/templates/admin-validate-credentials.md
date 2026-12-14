@@ -1,9 +1,9 @@
-# VSP | Admin | Validate Array Credentials
+# Storage Toolkit | Admin | Validate Array Credentials
 
 Read-only check that each attached array credential works and points at the array it claims to.
 
 - **Playbook:** `playbooks/admin_validate_credentials.yml`
-- **Credentials:** `VSP | Array Primary` (required), `VSP | Array Secondary` (optional)
+- **Credentials:** `Storage Toolkit | Array Primary` (required), `Storage Toolkit | Array Secondary` (optional)
 - **Survey:** none. Tick *Prompt on launch* for credentials to choose the array when launching.
 - **Changes:** none.
 
