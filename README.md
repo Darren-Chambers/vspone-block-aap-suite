@@ -30,6 +30,14 @@ See [docs/design/servers.md](docs/design/servers.md) for the server model.
 - Collection `hitachivantara.vspone_block` 4.9.2 (pinned in `collections/requirements.yml`)
 - VSP One Block, VSP 5000, VSP E series or VSP F/G series with the microcode the collection supports
 
+## Usage data collected by the Hitachi collection
+
+The `hitachivantara.vspone_block` collection, which this suite depends on, **collects usage data by default**: storage model, storage serial number, operation name, status and duration. Hitachi Vantara states it is used only for product improvement and is not shared with third parties. This behaviour belongs to the collection, not to this suite.
+
+The collection records your choice in a consent file under `~/ansible/hitachivantara/vspone_block/user_consent/` and offers `playbooks/accept_user_consent.yml` (in the collection) to opt out.
+
+**In AAP this needs extra care:** every job runs in a fresh execution environment container, so a consent file written by one job is gone in the next, and each job starts again with the default (collection enabled). To opt out in AAP, the consent file must exist inside the execution environment, for example by adding it to your EE image. If your AAP has no internet access, the data cannot be sent.
+
 ## Get started
 
 Follow [docs/setup.md](docs/setup.md): build the execution environment, add the project, credential types, inventory and job templates.
