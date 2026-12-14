@@ -1,0 +1,34 @@
+---
+# Test server inventory, shaped like what Servers | Import writes.
+all:
+  children:
+    vsp_servers:
+      hosts:
+        Cork:
+          vsp_server_schema: 1
+          vsp_os_type: LINUX
+          vsp_host_mode_options: []
+          vsp_connectivity:
+            fc:
+              wwns:
+                - {wwn: "20:00:00:00:aa:dd:ca:01", nickname: Cork-HBA1}
+                - {wwn: "20:00:00:00:aa:dd:ca:02", nickname: Cork-HBA2}
+        Dublin:
+          vsp_server_schema: 1
+          vsp_os_type: VMWARE_EX
+          vsp_host_mode_options: [54, 63]
+          vsp_connectivity:
+            fc:
+              wwns:
+                - {wwn: "20:00:00:00:aa:dd:c9:01", nickname: Dublin-HBA1}
+                - {wwn: "20:00:00:00:aa:dd:c9:02", nickname: Dublin-HBA2}
+    proto_fc:
+      hosts:
+        Cork:
+        Dublin:
+    vsp_server_groups:
+      children:
+        Prod-Cluster:
+          hosts:
+            Cork:
+            Dublin:

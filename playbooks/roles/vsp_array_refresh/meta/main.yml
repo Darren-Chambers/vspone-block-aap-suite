@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: vsp_array_refresh
+  namespace: vspone_block_aap_suite
+  author: Hitachi Vantara
+  description: Reads one array and creates or updates its Create and Attach job template and survey
+  license: Apache-2.0
+  min_ansible_version: "2.16"
+  platforms:
+    - name: EL
+      versions:
+        - all
+dependencies: []

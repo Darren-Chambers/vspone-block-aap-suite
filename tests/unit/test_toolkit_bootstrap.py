@@ -62,6 +62,6 @@ def test_config_references_existing_files():
 
 def test_every_playbook_has_a_job_template():
     config = yaml.safe_load((ROOT / "config" / "aap_objects.yml").read_text())
-    listed = {jt["playbook"] for jt in config["job_templates"]}
+    listed = {jt["playbook"] for jt in config["job_templates"]} | set(config.get("generated_playbooks", []))
     for playbook in (ROOT / "playbooks").glob("*.yml"):
         assert "playbooks/" + playbook.name in listed, playbook.name

@@ -1,0 +1,17 @@
+{
+  "array": {"serial": "810045", "model": "VSP One B28"},
+  "pools": [
+    {"pool_id": 1, "pool_name": "DP-Pool", "pool_type": "HDP", "pool_status": "NORMAL",
+     "available_volume_capacity_mb": 10485760, "total_pool_capacity_mb": 20971520}
+  ],
+  "ports": [
+    {"port_id": "CL1-A", "port_type": "FIBRE", "port_mode": "FCP-SCSI", "port_attributes": ["TAR"]},
+    {"port_id": "CL2-A", "port_type": "FIBRE", "port_mode": "FCP-SCSI", "port_attributes": ["TAR"]}
+  ],
+  "host_groups": [
+    {"port_id": "CL1-A", "host_group_name": "Cork-1A", "host_group_id": 5,
+     "wwns": [{"id": "20000000AADDCA01"}], "lun_paths": [{"ldev_id": 100, "lun": 0}]},
+    {"port_id": "CL2-A", "host_group_name": "Cork-2A", "host_group_id": 5,
+     "wwns": [{"id": "20000000AADDCA02"}], "lun_paths": [{"ldev_id": 100, "lun": 0}, {"ldev_id": 101, "lun": 1}]}
+  ]
+}

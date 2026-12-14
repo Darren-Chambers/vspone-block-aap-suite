@@ -1,0 +1,34 @@
+---
+# Job template: Storage Toolkit | Arrays | Refresh
+# Credentials:  Red Hat Ansible Automation Platform, plus one Storage Toolkit | Array Primary
+#               credential picked at launch (Prompt on launch)
+#
+# Reads one array (pools, FC ports, host groups) and the server inventory, then creates or
+# updates that array's "Storage Toolkit | Volumes | Create and Attach | <array>" template so
+# its survey lists current pools, ports and servers. Changes nothing on the array.
+
+- name: Storage Toolkit | Arrays | Refresh
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/vsp_connection.yml
+    - vars/aap_api.yml
+  module_defaults:
+    aap_api:
+      base_url: "{{ aap_api_base }}"
+      username: "{{ omit if (aap_api_token | trim) else (aap_api_username | trim) }}"
+      password: "{{ omit if (aap_api_token | trim) else aap_api_password }}"
+      token: "{{ (aap_api_token | trim) or omit }}"
+      validate_certs: "{{ aap_api_validate_certs }}"
+
+  tasks:
+    - name: Check an array credential was picked
+      ansible.builtin.assert:
+        that: vsp_primary_address is defined
+        fail_msg: Pick one 'Storage Toolkit | Array Primary' credential when launching this template.
+        quiet: true
+
+    - name: Refresh the array's Create and Attach template
+      ansible.builtin.include_role:
+        name: vsp_array_refresh

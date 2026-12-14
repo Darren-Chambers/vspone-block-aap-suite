@@ -1,0 +1,5 @@
+---
+# Generated template: "<prefix><array credential name without 'Storage Toolkit | '>"
+vsp_array_refresh_template_prefix: "Storage Toolkit | Volumes | Create and Attach | "
+vsp_array_refresh_playbook: playbooks/volumes_create_attach.yml
+vsp_array_refresh_description: "Create volumes and attach them to servers (FC) on this array"

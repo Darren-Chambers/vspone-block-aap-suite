@@ -39,6 +39,12 @@ job_templates:
     survey: surveys/arrays_onboard.json
     aap_credential: true
 
+  - name: "Storage Toolkit | Arrays | Refresh"
+    description: "Read one array and create or update its Create and Attach template (pick the array at launch)"
+    playbook: playbooks/arrays_refresh.yml
+    aap_credential: true
+    ask_credential_on_launch: true
+
   - name: "Storage Toolkit | Servers | Register"
     description: "Register or update one server (FC, iSCSI, FC-NVMe)"
     playbook: playbooks/servers_register.yml
@@ -50,3 +56,7 @@ job_templates:
     playbook: playbooks/servers_import.yml
     survey: surveys/servers_import.json
     aap_credential: true
+
+# Templates generated per array by "Storage Toolkit | Arrays | Refresh" (not created here).
+generated_playbooks:
+  - playbooks/volumes_create_attach.yml

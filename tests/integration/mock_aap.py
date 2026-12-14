@@ -26,6 +26,10 @@ STATE.update({"assoc": {}, "surveys": {}, "next": 1000})
 STATE["projects"][10] = {"id": 10, "name": "Storage Toolkit", "organization": 1}
 STATE["credentials"][20] = {"id": 20, "name": "Storage Toolkit | AAP access", "kind": "controller", "organization": 1}
 STATE["inventories"][1] = {"id": 1, "name": "Storage Toolkit | Servers", "organization": 1, "description": ""}
+STATE["credentials"][30] = {"id": 30, "name": "Storage Toolkit | Test array", "kind": "cloud", "organization": 1}
+STATE["jobs"][501] = {"id": 501, "project": 10, "summary_fields": {"credentials": [
+    {"id": 20, "name": "Storage Toolkit | AAP access", "kind": "controller"},
+    {"id": 30, "name": "Storage Toolkit | Test array", "kind": "cloud"}]}}
 STATE["jobs"][500] = {"id": 500, "project": 10, "summary_fields": {"credentials": [
     {"id": 20, "name": "Storage Toolkit | AAP access", "kind": "controller"}]}}
 

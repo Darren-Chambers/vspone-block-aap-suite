@@ -1,0 +1,123 @@
+---
+# Needs: vars/vsp_connection.yml and vars/aap_api.yml loaded by the play, the array
+# credential (VSP | Array Primary) and the AAP credential attached to the job.
+
+- name: Read the array
+  tags: [array_check]
+  block:
+    - name: Read storage system
+      hitachivantara.vspone_block.vsp.hv_storagesystem_facts:
+        connection_info: "{{ vsp_primary_connection_info }}"
+      register: vsp_array_refresh_system
+
+    - name: Check the serial matches the credential
+      ansible.builtin.assert:
+        that: (vsp_array_refresh_system.ansible_facts.storage_system.serial_number | string) == (vsp_primary_serial | string)
+        fail_msg: >-
+          The credential says serial {{ vsp_primary_serial }} but the array at {{ vsp_primary_address }} reports
+          {{ vsp_array_refresh_system.ansible_facts.storage_system.serial_number }}.
+        quiet: true
+
+    - name: Read pools
+      hitachivantara.vspone_block.vsp.hv_storagepool_facts:
+        connection_info: "{{ vsp_primary_connection_info }}"
+      register: vsp_array_refresh_pools
+
+    - name: Read ports
+      hitachivantara.vspone_block.vsp.hv_storage_port_facts:
+        connection_info: "{{ vsp_primary_connection_info }}"
+      register: vsp_array_refresh_ports
+
+    - name: Read host groups
+      hitachivantara.vspone_block.vsp.hv_hg_facts:
+        connection_info: "{{ vsp_primary_connection_info }}"
+        spec:
+          query: [wwns, ldevs]
+      register: vsp_array_refresh_hgs
+
+    - name: Keep array facts
+      ansible.builtin.set_fact:
+        vsp_array_refresh_facts:
+          array:
+            serial: "{{ vsp_array_refresh_system.ansible_facts.storage_system.serial_number | string }}"
+            model: "{{ vsp_array_refresh_system.ansible_facts.storage_system.model }}"
+          pools: "{{ vsp_array_refresh_pools.ansible_facts.storage_pool | default([]) }}"
+          ports: "{{ vsp_array_refresh_ports.ansible_facts.port_data | default([]) }}"
+          host_groups: "{{ vsp_array_refresh_hgs.ansible_facts.hostGroups | default([]) }}"
+
+- name: Read servers from the inventory
+  ansible.builtin.set_fact:
+    vsp_array_refresh_inventory: >-
+      {{ (groups['vsp_servers'] | default([]) | map('extract', hostvars) | list) | vsp_inventory_servers(groups) }}
+
+- name: Work out project, organisation and credentials from this job
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: context
+
+- name: Find the array credential attached to this job
+  ansible.builtin.set_fact:
+    vsp_array_refresh_cred: >-
+      {{ toolkit_bootstrap_job_credentials | rejectattr('id', 'equalto', toolkit_bootstrap_aap_cred.id) | list }}
+
+- name: Check exactly one array credential is attached
+  ansible.builtin.assert:
+    that: vsp_array_refresh_cred | length == 1
+    fail_msg: Attach exactly one 'Storage Toolkit | Array Primary' credential (pick it when launching).
+    quiet: true
+
+- name: Build the survey
+  ansible.builtin.set_fact:
+    vsp_array_refresh_name: >-
+      {{ vsp_array_refresh_template_prefix ~ (vsp_array_refresh_cred[0].name | regex_replace('^Storage Toolkit \| ', '')) }}
+    vsp_array_refresh_survey: >-
+      {{ vsp_array_refresh_facts.array | vsp_attach_survey(
+           vsp_array_refresh_facts.pools, vsp_array_refresh_facts.ports, vsp_array_refresh_facts.host_groups,
+           vsp_array_refresh_inventory.servers, vsp_array_refresh_inventory.server_groups,
+           vsp_array_refresh_template_prefix ~ (vsp_array_refresh_cred[0].name | regex_replace('^Storage Toolkit \| ', '')),
+           now(utc=true).strftime('%Y-%m-%d %H:%M UTC')) }}
+    vsp_array_refresh_objects: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../config/aap_objects.yml') | from_yaml }}"
+
+- name: Find the label
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: label
+  vars:
+    toolkit_bootstrap_objects: "{{ vsp_array_refresh_objects }}"
+    toolkit_bootstrap_apply: true
+    toolkit_bootstrap_report: []
+
+- name: Find the server inventory
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: inventory
+  vars:
+    toolkit_bootstrap_inv: "{{ vsp_array_refresh_objects.inventories[0] }}"
+    toolkit_bootstrap_apply: true
+    toolkit_bootstrap_report: []
+
+- name: Create or update the array's Create and Attach template
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: job_template
+  vars:
+    toolkit_bootstrap_apply: true
+    toolkit_bootstrap_report: []
+    toolkit_bootstrap_jt:
+      name: "{{ vsp_array_refresh_name }}"
+      description: "{{ vsp_array_refresh_description }}"
+      playbook: "{{ vsp_array_refresh_playbook }}"
+      survey_spec: "{{ vsp_array_refresh_survey }}"
+      aap_credential: true
+      credentials: "{{ [vsp_array_refresh_cred[0].id | int] }}"
+
+- name: Report refresh
+  ansible.builtin.debug:
+    msg:
+      - "Refreshed {{ vsp_array_refresh_name }}"
+      - >-
+        {{ vsp_array_refresh_facts.array.model }} serial {{ vsp_array_refresh_facts.array.serial }}:
+        {{ vsp_array_refresh_survey.spec[6].choices | length }} pools,
+        {{ (vsp_array_refresh_survey.spec[13].choices | length) - 1 }} FC ports,
+        {{ vsp_array_refresh_inventory.servers | length }} FC servers,
+        {{ vsp_array_refresh_inventory.server_groups | length }} server groups

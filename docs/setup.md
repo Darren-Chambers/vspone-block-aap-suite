@@ -55,7 +55,11 @@ Run `Storage Toolkit | Arrays | Onboard` once per array: enter the address, user
 
 You can still create array credentials by hand (**Credentials → Create credential**, type `Storage Toolkit | Array Primary`) if you prefer.
 
-## 5. First run
+## 5. Refresh each array
+
+Run `Storage Toolkit | Arrays | Refresh` and pick an array credential at launch. It creates `Storage Toolkit | Volumes | Create and Attach | <array>` with that array's pools, ports and your servers in its survey. Do this for each array, and again after adding servers.
+
+## 6. First run
 
 1. `Storage Toolkit | Admin | Validate Array Credentials` (optional after Onboard, which already checks the login): pick an array credential at launch.
 2. `Storage Toolkit | Servers | Import`: paste a VSP360 server export, **Dry run** first, then **Apply**.

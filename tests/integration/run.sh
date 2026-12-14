@@ -40,8 +40,8 @@ expect() {  # $1 description, $2 expected text, rest: ansible-playbook args
 CLI=(-e "bootstrap_project='Storage Toolkit'" -e "bootstrap_aap_credential='Storage Toolkit | AAP access'")
 API="$CONTROLLER_HOST/api/controller/v2"
 expect "bootstrap dry run plans everything" "create job template Storage Toolkit | Servers | Register" admin_bootstrap.yml "${CLI[@]}"
-expect "bootstrap apply (command line)"     "APPLY: 8 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
-expect "bootstrap in AAP is idempotent"     "0 to create or update, 8 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+expect "bootstrap apply (command line)"     "APPLY: 9 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
+expect "bootstrap in AAP is idempotent"     "0 to create or update, 9 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 python3 - "$API" <<'PYEOF'
 import json, sys, urllib.request, base64
@@ -102,6 +102,24 @@ out="$(ansible-playbook -v arrays_onboard.yml "${ARR[@]}" -e arr_run_mode=Apply 
 grep -q "APPLY: update" <<<"$out" || { echo "FAIL  leak check run did not reach the API"; exit 1; }
 if grep -q "Secret-123" <<<"$out"; then echo "FAIL  password leaked into job output"; exit 1; fi
 echo "PASS  password never appears in job output"
+
+# ---------- Arrays | Refresh and Volumes | Create and Attach (array reads skipped: facts supplied) ----------
+INV=(-i "$ROOT/tests/integration/inventory.yml")
+ARRAY=(--skip-tags array_check -e awx_job_id=501 -e vsp_primary_address=192.0.2.60 -e vsp_primary_serial=810045
+       -e vsp_primary_username=u -e vsp_primary_password=p)
+FACTS="$(cat "$ROOT/tests/integration/array_facts.json")"
+VOLFACTS="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(json.dumps({"vol_facts":{"pools":d["pools"],"host_groups":d["host_groups"],"free_ldev_ids":[4660,4661,4662]}}))' "$ROOT/tests/integration/array_facts.json")"
+expect "refresh builds the array's template" "Refreshed Storage Toolkit | Volumes | Create and Attach | Test array" \
+  arrays_refresh.yml "${INV[@]}" "${ARRAY[@]}" -e "{\"vsp_array_refresh_facts\": $FACTS}"
+expect "refresh needs an array credential"   "Pick one 'Storage Toolkit | Array Primary' credential" arrays_refresh.yml -e awx_job_id=501
+CA=(volumes_create_attach.yml "${INV[@]}" "${ARRAY[@]}" -e "$VOLFACTS" -e vol_name=app -e vol_count=2 -e vol_size=100
+    -e "vol_pool='1: DP-Pool  (HDP, 10.0 TiB free of 20.0 TiB)'")
+expect "attach to existing host groups, aligned LUNs" "use host group Cork-2A on CL2-A (Cork): LUN 2, 3" \
+  "${CA[@]}" -e '{"vol_servers": ["Cork  (CL1-A, CL2-A · 2 LUNs)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
+expect "server group gets new host groups at the same LUNs" "create host group Dublin on CL2-A: LUN 2, 3" \
+  "${CA[@]}" -e '{"vol_servers": ["Group: Prod-Cluster  (2 servers)"], "vol_ports": ["CL1-A  (1 host groups)", "CL2-A  (1 host groups)"]}'
+expect "no host groups and no ports is refused" "Dublin has no host groups on this array" \
+  "${CA[@]}" -e '{"vol_servers": ["Dublin  (no allocation on this array)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
 
 # ---------- Servers ----------
 CSV="$ROOT/docs/examples/servers_vsp360.csv"
