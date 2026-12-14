@@ -23,6 +23,10 @@
       validate_certs: "{{ aap_api_validate_certs }}"
   vars:
     vol_apply: "{{ (vol_run_mode | default('Dry run')) == 'Apply' }}"
+    # Ports picked in the survey (empty: use the server's existing host groups, so read every port).
+    vol_chosen_ports: >-
+      {{ (vol_ports | default([]) if vol_ports is not string else vol_ports.splitlines())
+         | map('vsp_label_value') | reject('equalto', "Use the server's existing host groups") | list }}
 
   tasks:
     - name: Check the array credential is attached
@@ -65,13 +69,15 @@
         - name: Read ports
           hitachivantara.vspone_block.vsp.hv_storage_port_facts:
             connection_info: "{{ vsp_primary_connection_info }}"
+            spec: "{{ {'port_ids': vol_chosen_ports} if vol_chosen_ports | length > 0 else omit }}"
           register: vol_ports_now
 
         - name: Read host groups
           hitachivantara.vspone_block.vsp.hv_hg_facts:
             connection_info: "{{ vsp_primary_connection_info }}"
-            spec:
-              query: [wwns, ldevs]
+            spec: >-
+              {{ {'query': ['wwns', 'ldevs']}
+                 | combine({'port_ids': vol_chosen_ports} if vol_chosen_ports | length > 0 else {}) }}
           register: vol_hgs
 
         - name: Find free volume IDs
@@ -100,7 +106,7 @@
               'capacity_saving': vol_capacity_saving | default('Disabled'),
               'data_reduction_share': vol_data_reduction_share | default('No'),
               'tiering_policy': vol_tiering_policy | default('Default'),
-              'lun_alignment': vol_lun_alignment | default('Yes'),
+              'lun_alignment': vol_lun_alignment | default('Yes'), 'alua': vol_alua | default('No'),
               'ports': (vol_ports | default([]) if vol_ports is not string else vol_ports.splitlines()) | map('vsp_label_value') | list}
              | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups, vol_facts.free_ldev_ids,
                                vol_facts.ports | default(none)) }}

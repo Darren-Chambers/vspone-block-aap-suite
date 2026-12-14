@@ -136,8 +136,8 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
          "question_description": "One or more servers or server groups. Ports and LUN counts shown are on this array.",
          "choices": server_choices or ["(no FC servers registered: run Servers | Import first)"], "default": ""},
         {"question_name": "Volume name", "variable": "vol_name", "type": "text", "required": True, "min": 1,
-         "max": MAX_LDEV_NAME - 3, "default": "",
-         "question_description": "Volumes are named <name>_01, <name>_02, ... (numbering starts at the next question)."},
+         "max": MAX_LDEV_NAME - 2, "default": "",
+         "question_description": "The number is appended as typed: app- gives app-01, app-02, ... (numbering starts at the next question)."},
         {"question_name": "First volume number", "variable": "vol_first_number", "type": "integer", "required": True,
          "min": 0, "max": 9999, "default": 1, "question_description": "Number used for the first volume's name suffix."},
         {"question_name": "Number of volumes", "variable": "vol_count", "type": "integer", "required": True,
@@ -159,8 +159,10 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
         {"question_name": "Volume ID range end (optional)", "variable": "vol_ldev_end", "type": "text",
          "required": False, "min": 0, "max": 16, "default": "", "question_description": ""},
         {"question_name": "Ports", "variable": "vol_ports", "type": "multiselect", "required": True,
-         "question_description": "Existing host groups, or ports for new ones. With as many ports as the server has "
-                                 "WWNs, the first WWN goes on the first port, and so on.",
+         "question_description": "Either the server's existing host groups, or ports: then only those ports are used "
+                                 "(reusing the server's host group on a port if it has one) and the first option is "
+                                 "ignored. With as many ports as the server has WWNs, the first WWN goes on the first "
+                                 "port, and so on.",
          "choices": port_choices, "default": PORT_EXISTING},
         choice("Mandate LUN ID alignment", "vol_lun_alignment", ["Yes", "No"], "Yes",
                "Yes gives each volume the same LUN on every server and path."),
@@ -206,7 +208,7 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
 
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name or "-"):
         errors.append("volume name %r may contain only letters, digits, '.', '_' and '-'" % name)
-    if len("%s_%02d" % (name, first + count - 1)) > MAX_LDEV_NAME:
+    if len("%s%02d" % (name, first + count - 1)) > MAX_LDEV_NAME:
         errors.append("volume names would exceed %d characters" % MAX_LDEV_NAME)
     if not servers:
         errors.append("no servers selected")
@@ -293,7 +295,7 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
     volumes = [{
         "ldev_id": ldev,
         "ldev_hex": ldev_hex(ldev),
-        "name": "%s_%02d" % (name, first + i),
+        "name": "%s%02d" % (name, first + i),
         "size": "%d%s" % (size, "TB" if unit == "TiB" else "GB"),
         "pool_id": int(pool["pool_id"]) if pool else None,
         "capacity_saving": saving,
@@ -322,11 +324,18 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
         summary.append("%d volume(s) of %d %s in pool %s: %s" % (
             len(volumes), size, unit, answers.get("pool_id"),
             ", ".join("%s %s" % (v["ldev_hex"], v["name"]) for v in volumes)))
+        summary.append("capacity saving %s, data reduction share %s, tiering %s, ALUA %s" % (
+            answers.get("capacity_saving", "Disabled"), "Yes" if drs else "No",
+            answers.get("tiering_policy", "Default"), answers.get("alua", "No")))
     for m in mappings:
         summary.append("%s %s on %s%s: LUN %s" % (
             "create host group" if m["new"] else "use host group", m["name"], m["port"],
             "" if m["name"] == m["server"] else " (%s)" % m["server"],
             ", ".join(str(p["lun"]) for p in m["lun_paths"])))
+    for h in hg_create:
+        summary.append("  %s on %s: host mode %s, options %s, WWNs %s" % (
+            h["name"], h["port"], h["host_mode"], ",".join(str(o) for o in h["host_mode_options"]) or "none",
+            ", ".join("%s%s" % (w["wwn"], " (%s)" % w["nickname"] if w["nickname"] else "") for w in h["wwns"])))
     return {"errors": errors, "warnings": warnings, "volumes": volumes, "host_groups_create": hg_create,
             "mappings": mappings, "summary": summary}
 

@@ -11,7 +11,7 @@ Run it the first time you use an array and whenever its pools, ports or your ser
 | Survey question | Notes |
 |---|---|
 | Servers | Servers and server groups (`Group: …`). Labels show existing ports and LUN counts on this array. |
-| Volume name, first volume number | Volumes are named `<name>_01`, `<name>_02`, … (max 32 characters) |
+| Volume name, first volume number | Volumes are named `<name>01`, `<name>02`, … (max 32 characters) |
 | Number of volumes, size, unit | Up to 64 volumes; GiB or TiB |
 | Pool | Free capacity at the last refresh; checked again at run time |
 | Capacity saving, data reduction share | Data reduction share needs capacity saving |
@@ -35,7 +35,7 @@ If a step fails part-way, the job lists the planned volume IDs so you can check 
 
 ```
 DRY RUN: Cork, Dublin
-2 volume(s) of 100 GiB in pool 1: 00:12:34 app_01, 00:12:35 app_02
+2 volume(s) of 100 GiB in pool 1: 00:12:34 app01, 00:12:35 app02
 use host group Cork-1A on CL1-A (Cork): LUN 2, 3
 use host group Cork-2A on CL2-A (Cork): LUN 2, 3
 create host group Dublin on CL1-A: LUN 2, 3

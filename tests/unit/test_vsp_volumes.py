@@ -65,7 +65,7 @@ def test_existing_host_groups_with_aligned_luns():
     plan = vv.attach_plan(answers(), [CORK], POOLS, HGS, [4660, 4661, 4662])
     assert plan["errors"] == []
     assert [v["ldev_hex"] for v in plan["volumes"]] == ["00:12:34", "00:12:35"]
-    assert [v["name"] for v in plan["volumes"]] == ["app_01", "app_02"]
+    assert [v["name"] for v in plan["volumes"]] == ["app01", "app02"]
     assert plan["host_groups_create"] == []
     # CL1-A uses 0,1; CL2-A uses 0,2 -> first common free LUNs are 3 and 4
     for m in plan["mappings"]:
@@ -106,7 +106,7 @@ def test_group_alignment_across_servers():
     ({"tiering_policy": "Level 1"}, "needs an HDT pool"),
     ({"data_reduction_share": "Yes"}, "needs capacity saving"),
     ({"name": "bad name"}, "may contain only"),
-    ({"name": "x" * 30}, "exceed 32 characters"),
+    ({"name": "x" * 31}, "exceed 32 characters"),
 ])
 def test_plan_errors(kw, message):
     plan = vv.attach_plan(answers(**kw), [DUBLIN], POOLS, HGS, [40, 41])
@@ -160,3 +160,11 @@ def test_plan_rejects_port_switched_to_nvme_since_refresh():
 @pytest.mark.parametrize("text,want", [("19:95", 0x1995), ("00:19:95", 0x1995), ("0x1995", 0x1995), ("6549", 6549), ("", None)])
 def test_parse_ldev_id_forms(text, want):
     assert vv.parse_ldev_id(text) == want
+
+
+def test_names_have_no_delimiter_and_plan_shows_settings_and_wwns():
+    plan = vv.attach_plan(answers(name="Glasgow-App-", ports=["CL1-A", "CL2-A"], capacity_saving="Deduplication and Compression",
+                                  data_reduction_share="Yes", alua="Yes"), [DUBLIN], POOLS, HGS, [20, 21])
+    assert [v["name"] for v in plan["volumes"]] == ["Glasgow-App-01", "Glasgow-App-02"]
+    assert "capacity saving Deduplication and Compression, data reduction share Yes, tiering Default, ALUA Yes" in plan["summary"]
+    assert "  Dublin on CL1-A: host mode LINUX, options 54, WWNs 20000000AADDC901 (Dublin-HBA1)" in plan["summary"]
