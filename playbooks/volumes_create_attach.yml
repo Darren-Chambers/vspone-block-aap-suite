@@ -62,6 +62,11 @@
             connection_info: "{{ vsp_primary_connection_info }}"
           register: vol_pools
 
+        - name: Read ports
+          hitachivantara.vspone_block.vsp.hv_storage_port_facts:
+            connection_info: "{{ vsp_primary_connection_info }}"
+          register: vol_ports_now
+
         - name: Read host groups
           hitachivantara.vspone_block.vsp.hv_hg_facts:
             connection_info: "{{ vsp_primary_connection_info }}"
@@ -82,6 +87,7 @@
           ansible.builtin.set_fact:
             vol_facts:
               pools: "{{ vol_pools.ansible_facts.storage_pool | default([]) }}"
+              ports: "{{ vol_ports_now.ansible_facts.port_data | default([]) }}"
               host_groups: "{{ vol_hgs.ansible_facts.hostGroups | default([]) }}"
               free_ldev_ids: "{{ vol_free.ansible_facts.free_ldev_ids | default([]) }}"
 
@@ -96,7 +102,8 @@
               'tiering_policy': vol_tiering_policy | default('Default'),
               'lun_alignment': vol_lun_alignment | default('Yes'),
               'ports': (vol_ports | default([]) if vol_ports is not string else vol_ports.splitlines()) | map('vsp_label_value') | list}
-             | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups, vol_facts.free_ldev_ids) }}
+             | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups, vol_facts.free_ldev_ids,
+                               vol_facts.ports | default(none)) }}
 
     - name: Stop on problems
       ansible.builtin.fail:

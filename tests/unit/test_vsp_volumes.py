@@ -137,3 +137,21 @@ def test_parse_ldev_id(value, expected):
 def test_parse_ldev_id_rejects_garbage():
     with pytest.raises(ValueError):
         vv.parse_ldev_id("12:zz:00")
+
+
+def test_survey_defaults_dedupe_and_drs_on_vsp_one():
+    spec = vv.attach_survey({"serial": "810045", "model": "VSP One B28"}, POOLS, PORTS, HGS, [], {},
+                                     "t", "now")["spec"]
+    by_var = {q["variable"]: q for q in spec}
+    assert by_var["vol_capacity_saving"]["default"] == "Deduplication and Compression"
+    assert by_var["vol_data_reduction_share"]["default"] == "Yes"
+    other = vv.attach_survey({"serial": "1", "model": "VSP E1090"}, POOLS, PORTS, HGS, [], {}, "t", "now")
+    assert {q["variable"]: q for q in other["spec"]}["vol_data_reduction_share"]["default"] == "No"
+
+
+def test_plan_rejects_port_switched_to_nvme_since_refresh():
+    nvme = [{"port_id": "CL1-A", "port_type": "FIBRE", "port_mode": "FC-NVMe", "port_attributes": ["TAR"]}]
+    plan = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], nvme)
+    assert any("CL1-A is no longer an FC SCSI target" in e for e in plan["errors"])
+    ok = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], PORTS)
+    assert ok["errors"] == []

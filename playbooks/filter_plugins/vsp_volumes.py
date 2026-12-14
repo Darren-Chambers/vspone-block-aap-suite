@@ -27,6 +27,8 @@ CAPACITY_SAVING = {
     "Compression": "compression",
     "Deduplication and Compression": "compression_deduplication",
 }
+# Models where data reduction shared volumes are the norm, so the survey defaults to them.
+DRS_DEFAULT_MODELS = ("VSP ONE B",)
 TIERING = {"Default": None, "Level 1": 1, "Level 2": 2, "Level 3": 3, "Level 4": 4, "Level 5": 5}
 
 OS_HOST_MODE = {
@@ -143,8 +145,9 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
         choice("Unit", "vol_unit", ["GiB", "TiB"], "GiB"),
         choice("Pool", "vol_pool", pool_choices or ["(no usable pools found)"], pool_choices[0] if pool_choices else "",
                "Free capacity as reported by the array at the last refresh."),
-        choice("Capacity saving", "vol_capacity_saving", list(CAPACITY_SAVING), "Disabled"),
-        choice("Data reduction share", "vol_data_reduction_share", ["No", "Yes"], "No",
+        choice("Capacity saving", "vol_capacity_saving", list(CAPACITY_SAVING), "Deduplication and Compression"),
+        choice("Data reduction share", "vol_data_reduction_share", ["No", "Yes"],
+               "Yes" if str(array.get("model", "")).upper().startswith(DRS_DEFAULT_MODELS) else "No",
                "Yes creates data reduction shared volumes (needs capacity saving)."),
         choice("Tiering policy", "vol_tiering_policy", list(TIERING), "Default", "HDT pools only."),
         choice("ALUA", "vol_alua", ["No", "Yes"], "No", "Enable ALUA on the new volumes."),
@@ -170,13 +173,14 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
     }
 
 
-def attach_plan(answers, servers, pools, host_groups, free_ldev_ids):
+def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=None):
     """Plan a Create and Attach run.
 
     answers: survey answers with pool_id / ports already reduced to values (see playbook);
     servers: [{name, wwns:[{wwn, nickname}], os_type, host_mode_options}] selected servers;
     host_groups: hv_hg_facts hostGroups (query wwns, ldevs) for the whole array;
-    free_ldev_ids: free LDEV IDs from hv_ldev_facts (in range when one was given).
+    free_ldev_ids: free LDEV IDs from hv_ldev_facts (in range when one was given);
+    ports_now: hv_storage_port_facts port_data read at run time; chosen ports must still be FC SCSI targets.
     """
     errors, warnings = [], []
     count = int(answers.get("count", 1))
@@ -191,6 +195,12 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids):
     align = answers.get("lun_alignment", "Yes") == "Yes"
     ports = [p for p in answers.get("ports") or [] if p != PORT_EXISTING]
     use_existing = not ports
+    if ports_now is not None:
+        usable = {p.get("port_id") for p in ports_now if _fc_target_port(p)}
+        for port in ports:
+            if port not in usable:
+                errors.append("port %s is no longer an FC SCSI target port (changed since the last refresh?): "
+                              "run Arrays | Refresh" % port)
 
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name or "-"):
         errors.append("volume name %r may contain only letters, digits, '.', '_' and '-'" % name)

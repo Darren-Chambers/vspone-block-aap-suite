@@ -108,7 +108,7 @@ INV=(-i "$ROOT/tests/integration/inventory.yml")
 ARRAY=(--skip-tags array_check -e awx_job_id=501 -e vsp_primary_address=192.0.2.60 -e vsp_primary_serial=810045
        -e vsp_primary_username=u -e vsp_primary_password=p)
 FACTS="$(cat "$ROOT/tests/integration/array_facts.json")"
-VOLFACTS="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(json.dumps({"vol_facts":{"pools":d["pools"],"host_groups":d["host_groups"],"free_ldev_ids":[4660,4661,4662]}}))' "$ROOT/tests/integration/array_facts.json")"
+VOLFACTS="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(json.dumps({"vol_facts":{"pools":d["pools"],"ports":d["ports"],"host_groups":d["host_groups"],"free_ldev_ids":[4660,4661,4662]}}))' "$ROOT/tests/integration/array_facts.json")"
 expect "refresh builds the array's template" "Refreshed Storage Toolkit | Volumes | Create and Attach | Test array" \
   arrays_refresh.yml "${INV[@]}" "${ARRAY[@]}" -e "{\"vsp_array_refresh_facts\": $FACTS}"
 expect "refresh needs an array credential"   "Pick one 'Storage Toolkit | Array Primary' credential" arrays_refresh.yml -e awx_job_id=501
