@@ -1,0 +1,30 @@
+---
+# Builds connection_info dicts from the AAP credential injectors.
+# Lazily evaluated: nothing is templated (or logged) until a task references it.
+# ca_cert is only added when a CA was supplied in the credential.
+
+vsp_primary_connection_info: >-
+  {{
+    {
+      'address': vsp_primary_address,
+      'username': vsp_primary_username,
+      'password': vsp_primary_password,
+      'validate_cert': vsp_primary_validate_cert | default(false) | bool,
+      'suppress_validate_cert_warning': not (vsp_primary_validate_cert | default(false) | bool)
+    }
+    | combine({'ca_cert': vsp_primary_ca_cert_file}
+              if (vsp_primary_ca_cert_file | default('') | length > 0) else {})
+  }}
+
+vsp_secondary_connection_info: >-
+  {{
+    {
+      'address': vsp_secondary_address,
+      'username': vsp_secondary_username,
+      'password': vsp_secondary_password,
+      'validate_cert': vsp_secondary_validate_cert | default(false) | bool,
+      'suppress_validate_cert_warning': not (vsp_secondary_validate_cert | default(false) | bool)
+    }
+    | combine({'ca_cert': vsp_secondary_ca_cert_file}
+              if (vsp_secondary_ca_cert_file | default('') | length > 0) else {})
+  }}

@@ -1,0 +1,11 @@
+---
+profile: production
+
+exclude_paths:
+  - .github/
+  - .ansible/
+  - tests/
+  - surveys/
+  - credential_types/
+  - execution-environment/
+  - collections/ansible_collections/

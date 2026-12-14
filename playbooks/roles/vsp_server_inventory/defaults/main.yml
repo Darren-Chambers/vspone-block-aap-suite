@@ -1,0 +1,20 @@
+---
+# Inventory that holds the server records. Looked up by name unless an id is given.
+vsp_server_inventory_name: "VSP | Servers"
+vsp_server_inventory_id: 0
+
+# Input, set by the calling playbook
+vsp_server_inventory_servers: []        # records from vsp_parse_servers / vsp_normalise_servers
+vsp_server_inventory_input_errors: []   # validation errors from the same filter
+vsp_server_inventory_on_existing: fail  # fail | update | skip
+vsp_server_inventory_apply: false       # false = dry run (plan only)
+
+vsp_server_inventory_page_size: 200
+
+vsp_server_inventory_group_descriptions:
+  vsp_servers: "All servers registered by vspone-block-aap-suite"
+  vsp_reachable: "Servers with an address for login (Discover, path checks)"
+  vsp_server_groups: "Server groups (clusters); each child group is one server group"
+  proto_fc: "Servers with FC WWNs"
+  proto_iscsi: "Servers with an iSCSI name"
+  proto_nvme_fc: "Servers with an FC-NVMe host NQN"

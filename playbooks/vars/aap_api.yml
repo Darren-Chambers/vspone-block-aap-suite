@@ -1,0 +1,36 @@
+---
+# Connection to the AAP controller API, taken from the built-in
+# "Red Hat Ansible Automation Platform" credential attached to the job template.
+# Several environment variable names are checked so the same playbooks work on
+# AAP 2.4 and 2.5.
+
+aap_api_host: >-
+  {{ lookup('ansible.builtin.env', 'AAP_HOSTNAME')
+     or lookup('ansible.builtin.env', 'CONTROLLER_HOST')
+     or lookup('ansible.builtin.env', 'TOWER_HOST') }}
+aap_api_token: >-
+  {{ lookup('ansible.builtin.env', 'AAP_TOKEN')
+     or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')
+     or lookup('ansible.builtin.env', 'TOWER_OAUTH_TOKEN') }}
+aap_api_username: >-
+  {{ lookup('ansible.builtin.env', 'AAP_USERNAME')
+     or lookup('ansible.builtin.env', 'CONTROLLER_USERNAME')
+     or lookup('ansible.builtin.env', 'TOWER_USERNAME') }}
+aap_api_password: >-
+  {{ lookup('ansible.builtin.env', 'AAP_PASSWORD')
+     or lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD')
+     or lookup('ansible.builtin.env', 'TOWER_PASSWORD') }}
+aap_api_validate_certs: >-
+  {{ (lookup('ansible.builtin.env', 'AAP_VALIDATE_CERTS')
+      or lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL')
+      or lookup('ansible.builtin.env', 'TOWER_VERIFY_SSL')
+      or 'true') | bool }}
+
+# AAP 2.5 serves the controller API through the platform gateway.
+# For AAP 2.4 set aap_api_prefix to /api/v2 (extra var on the job template).
+aap_api_prefix: /api/controller/v2
+aap_api_base: >-
+  {{ ((aap_api_host | trim) if (aap_api_host | trim) is match('^https?://')
+      else 'https://' ~ (aap_api_host | trim)) | regex_replace('/+$', '') }}{{ aap_api_prefix }}
+aap_api_headers: >-
+  {{ {'Authorization': 'Bearer ' ~ (aap_api_token | trim)} if (aap_api_token | trim) else {} }}

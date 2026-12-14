@@ -1,0 +1,29 @@
+---
+# Job template: VSP | Servers | Import
+# Survey:       surveys/servers_import.json
+# Credentials:  Red Hat Ansible Automation Platform (writes the "VSP | Servers" inventory)
+# Bulk-registers servers from pasted CSV or JSON. Accepts VSP360 server exports
+# unchanged, plus optional extended columns (see docs/templates/servers-import.md).
+
+- name: VSP | Servers | Import
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/aap_api.yml
+
+  tasks:
+    - name: Parse and validate the import
+      ansible.builtin.set_fact:
+        srv_parsed: "{{ srv_import_data | default('') | vsp_parse_servers }}"
+
+    - name: Plan and apply inventory changes
+      ansible.builtin.include_role:
+        name: vsp_server_inventory
+      vars:
+        vsp_server_inventory_servers: "{{ srv_parsed.servers }}"
+        vsp_server_inventory_input_errors: "{{ srv_parsed.errors }}"
+        vsp_server_inventory_on_existing: >-
+          {{ 'update' if (srv_on_existing | default('')) is search('Update')
+             else ('fail' if (srv_on_existing | default('')) is search('Fail') else 'skip') }}
+        vsp_server_inventory_apply: "{{ (srv_run_mode | default('Dry run')) == 'Apply' }}"

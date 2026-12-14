@@ -1,0 +1,34 @@
+---
+# AAP: Administration -> Credential Types -> Add
+# Name: VSP | Array Primary
+# Paste this file into "Input configuration"
+fields:
+  - id: address
+    type: string
+    label: Array address
+    help_text: Management IP address or FQDN of the storage system (REST API endpoint).
+  - id: serial
+    type: string
+    label: Array serial number
+    help_text: Used to verify that the address belongs to the intended array before any change is made.
+  - id: username
+    type: string
+    label: Username
+  - id: password
+    type: string
+    label: Password
+    secret: true
+  - id: validate_cert
+    type: boolean
+    label: Validate TLS certificate
+    help_text: Leave unticked only for lab arrays with self-signed certificates.
+  - id: ca_cert
+    type: string
+    label: CA certificate (PEM)
+    multiline: true
+    help_text: Optional. Paste the PEM CA chain that signed the array certificate. Used only when Validate TLS certificate is ticked.
+required:
+  - address
+  - serial
+  - username
+  - password

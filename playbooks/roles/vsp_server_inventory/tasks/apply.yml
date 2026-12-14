@@ -1,0 +1,109 @@
+---
+- name: Create missing groups
+  ansible.builtin.include_tasks: api_call.yml
+  vars:
+    vsp_server_inventory_call:
+      method: POST
+      path: /groups/
+      body:
+        name: "{{ vsp_server_inventory_new_group }}"
+        inventory: "{{ vsp_server_inventory_id | int }}"
+        description: "{{ vsp_server_inventory_group_descriptions[vsp_server_inventory_new_group] | default('Server group') }}"
+  loop: "{{ vsp_server_inventory_plan.groups_to_create }}"
+  loop_control:
+    loop_var: vsp_server_inventory_new_group
+
+- name: Re-read groups
+  ansible.builtin.include_tasks: api_list.yml
+  vars:
+    vsp_server_inventory_list_path: "/inventories/{{ vsp_server_inventory_id }}/groups/"
+
+- name: Keep group ids
+  ansible.builtin.set_fact:
+    vsp_server_inventory_group_ids: "{{ vsp_server_inventory_items | items2dict(key_name='name', value_name='id') }}"
+
+- name: Nest server groups under vsp_server_groups
+  ansible.builtin.include_tasks: api_call.yml
+  vars:
+    vsp_server_inventory_call:
+      method: POST
+      path: "/groups/{{ vsp_server_inventory_group_ids['vsp_server_groups'] }}/children/"
+      body:
+        id: "{{ vsp_server_inventory_group_ids[vsp_server_inventory_child] | int }}"
+  loop: "{{ vsp_server_inventory_plan.server_groups | intersect(vsp_server_inventory_plan.groups_to_create) }}"
+  loop_control:
+    loop_var: vsp_server_inventory_child
+
+- name: Create hosts
+  ansible.builtin.include_tasks: api_call.yml
+  vars:
+    vsp_server_inventory_call:
+      method: POST
+      path: /hosts/
+      body:
+        name: "{{ vsp_server_inventory_item.name }}"
+        inventory: "{{ vsp_server_inventory_id | int }}"
+        description: "{{ vsp_server_inventory_item.description }}"
+        enabled: true
+        variables: "{{ vsp_server_inventory_item.variables | to_nice_yaml(indent=2) }}"
+  loop: "{{ vsp_server_inventory_plan['items'] | selectattr('action', 'equalto', 'create') | list }}"
+  loop_control:
+    loop_var: vsp_server_inventory_item
+    label: "{{ vsp_server_inventory_item.name }}"
+
+- name: Update hosts
+  ansible.builtin.include_tasks: api_call.yml
+  vars:
+    vsp_server_inventory_call:
+      method: PATCH
+      path: "/hosts/{{ vsp_server_inventory_item.host_id }}/"
+      body:
+        description: "{{ vsp_server_inventory_item.description }}"
+        variables: "{{ vsp_server_inventory_item.variables | to_nice_yaml(indent=2) }}"
+  loop: "{{ vsp_server_inventory_plan['items'] | selectattr('action', 'equalto', 'update') | list }}"
+  loop_control:
+    loop_var: vsp_server_inventory_item
+    label: "{{ vsp_server_inventory_item.name }}"
+
+- name: Re-read hosts
+  ansible.builtin.include_tasks: api_list.yml
+  vars:
+    vsp_server_inventory_list_path: "/inventories/{{ vsp_server_inventory_id }}/hosts/"
+
+- name: Keep host ids
+  ansible.builtin.set_fact:
+    vsp_server_inventory_host_ids: "{{ vsp_server_inventory_items | items2dict(key_name='name', value_name='id') }}"
+
+- name: Add hosts to groups
+  ansible.builtin.include_tasks: api_call.yml
+  vars:
+    vsp_server_inventory_call:
+      method: POST
+      path: "/groups/{{ vsp_server_inventory_group_ids[vsp_server_inventory_pair.1] }}/hosts/"
+      body:
+        id: "{{ vsp_server_inventory_host_ids[vsp_server_inventory_pair.0.name] | int }}"
+  loop: "{{ vsp_server_inventory_plan['items'] | subelements('groups_add') }}"
+  loop_control:
+    loop_var: vsp_server_inventory_pair
+    label: "{{ vsp_server_inventory_pair.0.name }} -> {{ vsp_server_inventory_pair.1 }}"
+
+- name: Remove hosts from groups they no longer belong to
+  ansible.builtin.include_tasks: api_call.yml
+  vars:
+    vsp_server_inventory_call:
+      method: POST
+      path: "/groups/{{ vsp_server_inventory_group_ids[vsp_server_inventory_pair.1] }}/hosts/"
+      body:
+        id: "{{ vsp_server_inventory_host_ids[vsp_server_inventory_pair.0.name] | int }}"
+        disassociate: true
+  loop: "{{ vsp_server_inventory_plan['items'] | subelements('groups_remove') }}"
+  loop_control:
+    loop_var: vsp_server_inventory_pair
+    label: "{{ vsp_server_inventory_pair.0.name }} -/- {{ vsp_server_inventory_pair.1 }}"
+
+- name: Report result
+  ansible.builtin.debug:
+    msg: >-
+      Applied: {{ vsp_server_inventory_plan.counts['create'] }} created,
+      {{ vsp_server_inventory_plan.counts['update'] }} updated in inventory
+      {{ vsp_server_inventory_name | to_json }} (id {{ vsp_server_inventory_id }}).

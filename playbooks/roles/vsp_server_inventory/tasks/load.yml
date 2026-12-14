@@ -1,0 +1,49 @@
+---
+- name: Find the server inventory by name
+  when: (vsp_server_inventory_id | int) == 0
+  block:
+    - name: Look up inventory
+      ansible.builtin.include_tasks: api_list.yml
+      vars:
+        vsp_server_inventory_list_path: "/inventories/?name={{ vsp_server_inventory_name | urlencode }}"
+
+    - name: Check exactly one inventory matches
+      ansible.builtin.assert:
+        that:
+          - vsp_server_inventory_items | length == 1
+        fail_msg: >-
+          {{ ('Inventory ' ~ (vsp_server_inventory_name | to_json) ~ ' was not found. Create it first (docs/setup.md).')
+             if (vsp_server_inventory_items | length == 0) else
+             ('More than one inventory is named ' ~ (vsp_server_inventory_name | to_json)
+              ~ '. Set vsp_server_inventory_id on the job template.') }}
+        quiet: true
+
+    - name: Keep inventory id
+      ansible.builtin.set_fact:
+        vsp_server_inventory_id: "{{ vsp_server_inventory_items[0].id }}"
+
+- name: Read hosts
+  ansible.builtin.include_tasks: api_list.yml
+  vars:
+    vsp_server_inventory_list_path: "/inventories/{{ vsp_server_inventory_id }}/hosts/"
+
+- name: Keep hosts
+  ansible.builtin.set_fact:
+    vsp_server_inventory_hosts: "{{ vsp_server_inventory_items | vsp_api_hosts }}"
+
+- name: Read groups
+  ansible.builtin.include_tasks: api_list.yml
+  vars:
+    vsp_server_inventory_list_path: "/inventories/{{ vsp_server_inventory_id }}/groups/"
+
+- name: Keep groups
+  ansible.builtin.set_fact:
+    vsp_server_inventory_group_ids: "{{ vsp_server_inventory_items | items2dict(key_name='name', value_name='id') }}"
+    vsp_server_inventory_membership: {}
+
+- name: Read group membership
+  ansible.builtin.include_tasks: membership.yml
+  loop: "{{ vsp_server_inventory_group_ids | dict2items }}"
+  loop_control:
+    loop_var: vsp_server_inventory_group
+    label: "{{ vsp_server_inventory_group.key }}"

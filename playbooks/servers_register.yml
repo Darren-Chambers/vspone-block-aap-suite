@@ -1,0 +1,38 @@
+---
+# Job template: VSP | Servers | Register
+# Survey:       surveys/servers_register.json
+# Credentials:  Red Hat Ansible Automation Platform (writes the "VSP | Servers" inventory)
+# Registers or updates one server. Dry run by default.
+
+- name: VSP | Servers | Register
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/aap_api.yml
+
+  tasks:
+    - name: Build and validate the server record from the survey
+      ansible.builtin.set_fact:
+        srv_parsed: >-
+          {{ [{
+               'name': srv_name | default(''),
+               'description': srv_description | default(''),
+               'osType': srv_os_type | default(''),
+               'wwnLines': srv_fc_wwns | default(''),
+               'iscsiName': srv_iscsi_name | default(''),
+               'hostNqn': srv_host_nqn | default(''),
+               'hostNqnUserDefinedName': srv_host_nqn_nickname | default(''),
+               'ipAddress': srv_ip_address | default(''),
+               'serverGroups': srv_server_groups | default(''),
+               'hostModeOptions': srv_host_mode_options | default('')
+             }] | vsp_normalise_servers }}
+
+    - name: Plan and apply inventory changes
+      ansible.builtin.include_role:
+        name: vsp_server_inventory
+      vars:
+        vsp_server_inventory_servers: "{{ srv_parsed.servers }}"
+        vsp_server_inventory_input_errors: "{{ srv_parsed.errors }}"
+        vsp_server_inventory_on_existing: "{{ 'update' if (srv_on_existing | default('')) is search('Update') else 'fail' }}"
+        vsp_server_inventory_apply: "{{ (srv_run_mode | default('Dry run')) == 'Apply' }}"

@@ -1,0 +1,12 @@
+[
+  {
+    "name": "app-linux-02",
+    "description": "Example Linux server (JSON import)",
+    "osType": "LINUX",
+    "wwns": ["20:00:00:00:aa:bb:c1:01", "20:00:00:00:aa:bb:c1:02"],
+    "wwnsUserDefinedNames": ["app-linux-02-HBA1", "app-linux-02-HBA2"],
+    "hostNqn": "nqn.2014-08.org.nvmexpress:uuid:00000000-0000-0000-0000-000000000002",
+    "ipAddress": "192.0.2.31",
+    "serverGroups": ["App-Cluster"]
+  }
+]

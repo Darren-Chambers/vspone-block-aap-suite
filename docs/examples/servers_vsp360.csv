@@ -1,0 +1,4 @@
+name,description,osType,wwns,wwnsUserDefinedNames
+app-linux-01,Example Linux server,LINUX,"20:00:00:00:aa:bb:a1:01,20:00:00:00:aa:bb:a1:02","app-linux-01-HBA1,app-linux-01-HBA2"
+esx-prod-01,Example ESXi host,VMWARE EX,"20:00:00:00:aa:bb:a2:01,20:00:00:00:aa:bb:a2:02","esx-prod-01-HBA1,esx-prod-01-HBA2"
+win-sql-01,Example Windows server,WINDOWS EX,"20:00:00:00:aa:bb:a3:01,20:00:00:00:aa:bb:a3:02","win-sql-01-HBA1,win-sql-01-HBA2"

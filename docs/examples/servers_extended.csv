@@ -1,0 +1,5 @@
+name,description,osType,wwns,wwnsUserDefinedNames,iscsiName,hostNqn,hostNqnUserDefinedName,ipAddress,serverGroups,hostModeOptions
+esx-prod-01,Example ESXi host,VMWARE EX,"20:00:00:00:aa:bb:b1:01,20:00:00:00:aa:bb:b1:02","esx-prod-01-HBA1,esx-prod-01-HBA2",,,,,Prod-ESXi,
+esx-prod-02,Example ESXi host,VMWARE EX,"20:00:00:00:aa:bb:b2:01,20:00:00:00:aa:bb:b2:02","esx-prod-02-HBA1,esx-prod-02-HBA2",,,,,Prod-ESXi,
+db-linux-01,FC and FC-NVMe on one server,LINUX,"20:00:00:00:aa:bb:b3:01,20:00:00:00:aa:bb:b3:02","db-linux-01-HBA1,db-linux-01-HBA2",,nqn.2014-08.org.nvmexpress:uuid:00000000-0000-0000-0000-000000000001,db-linux-01-nvme,192.0.2.21,,
+web-linux-01,iSCSI only,LINUX,,,iqn.1994-05.com.redhat:web-linux-01,,,192.0.2.22,,

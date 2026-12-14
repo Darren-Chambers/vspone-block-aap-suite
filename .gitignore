@@ -1,0 +1,31 @@
+# Never commit credentials or site data. Only *.example templates belong in git.
+*vault*.yml
+*vault*.yaml
+!*.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.env
+*.secret
+site_*.yml
+local_*.yml
+
+# Ansible / Python
+*.retry
+__pycache__/
+*.pyc
+.pytest_cache/
+.ansible/
+collections/ansible_collections/
+context/
+execution-environment/context/
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

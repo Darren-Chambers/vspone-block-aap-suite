@@ -1,0 +1,34 @@
+{
+  "name": "VSP | Servers | Import",
+  "description": "Paste a VSP360 server export (CSV or JSON) or the extended format.",
+  "spec": [
+    {
+      "question_name": "Servers (paste CSV or JSON)",
+      "question_description": "VSP360 export columns: name,description,osType,wwns,wwnsUserDefinedNames. Optional: iscsiName,hostNqn,hostNqnUserDefinedName,ipAddress,serverGroups,hostModeOptions.",
+      "variable": "srv_import_data",
+      "type": "textarea",
+      "required": true,
+      "min": 1,
+      "max": 65535,
+      "default": ""
+    },
+    {
+      "question_name": "If a server already exists",
+      "question_description": "Skip leaves existing servers untouched. Update replaces their identifiers, OS type, description and host mode options.",
+      "variable": "srv_on_existing",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Skip existing servers", "Update if it exists", "Fail if any exist"],
+      "default": "Skip existing servers"
+    },
+    {
+      "question_name": "Run mode",
+      "question_description": "Dry run shows the plan and changes nothing.",
+      "variable": "srv_run_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Dry run", "Apply"],
+      "default": "Dry run"
+    }
+  ]
+}

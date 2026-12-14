@@ -1,0 +1,11 @@
+---
+# Paste this file into "Injector configuration" for: VSP | Array Primary
+file:
+  template.ca_cert: "{{ ca_cert }}"
+extra_vars:
+  vsp_primary_address: "{{ address }}"
+  vsp_primary_serial: "{{ serial }}"
+  vsp_primary_username: "{{ username }}"
+  vsp_primary_password: "{{ password }}"
+  vsp_primary_validate_cert: "{{ validate_cert }}"
+  vsp_primary_ca_cert_file: "{% if ca_cert %}{{ tower.filename.ca_cert }}{% endif %}"

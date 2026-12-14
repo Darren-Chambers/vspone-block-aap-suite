@@ -1,0 +1,55 @@
+# vspone-block-aap-suite
+
+Ready-made **Red Hat Ansible Automation Platform (AAP)** job templates for **Hitachi VSP One Block** storage, built to production standard and laid out to feel familiar to VSP360 users.
+
+> **Not a supported Hitachi Vantara product.** This is free, open-source software provided "as is", without warranty of any kind, under the [Apache License 2.0](LICENSE). It is not covered by your storage support contract. Test it in a non-production environment first.
+
+## What it does
+
+| Template | What it does | Credentials |
+|---|---|---|
+| `VSP \| Admin \| Validate Array Credentials` | Connects to each array and checks its serial matches the credential (read-only) | VSP \| Array Primary (+ Secondary) |
+| `VSP \| Servers \| Register` | Registers or updates one server (FC, iSCSI and FC-NVMe on one record) | Red Hat Ansible Automation Platform |
+| `VSP \| Servers \| Import` | Bulk import from a **VSP360 server export** (CSV/JSON), unchanged, or the extended format | Red Hat Ansible Automation Platform |
+
+Coming next: survey refresh with detected WWNs, Create and Attach Volumes, server groups, SAN fabric (Brocade) onboarding, and host discovery and path checks.
+
+## Design in one minute
+
+- **Credentials unlock capabilities.** Every template works with only an array credential. Fabric (Brocade) and host (Machine/vCenter) credentials add optional steps, which are skipped cleanly when absent.
+- **Servers live in an AAP inventory** (`VSP | Servers`), one host per server, so AAP RBAC, the inventory UI and later host logins all come for free.
+- **No secrets in git, no vault files.** Array passwords live in AAP custom credentials (`credential_types/`).
+- **Dry run first.** Every template that changes something shows its plan and changes nothing unless you choose *Apply*.
+- **Separation of duties.** Storage, SAN and server teams each run their own templates with their own credentials; workflows join them with approval steps.
+
+See [docs/design/servers.md](docs/design/servers.md) for the server model.
+
+## Requirements
+
+- AAP 2.5 (2.4 works with `aap_api_prefix: /api/v2`)
+- Collection `hitachivantara.vspone_block` 4.9.2 (pinned in `collections/requirements.yml`)
+- VSP One Block, VSP 5000, VSP E series or VSP F/G series with the microcode the collection supports
+
+## Get started
+
+Follow [docs/setup.md](docs/setup.md): build the execution environment, add the project, credential types, inventory and job templates.
+
+## Repository layout
+
+```
+credential_types/   AAP custom credential types (paste into the GUI)
+playbooks/          one playbook per job template, plus roles and filter plugins
+surveys/            survey specs for each job template
+execution-environment/  ansible-builder definition
+docs/               setup, design notes, one page per template, example imports
+tests/              unit tests (filters) and integration tests (mock AAP API)
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The `hitachivantara.vspone_block` collection is a separate project under its own licence (GPL-3.0) and is not included in this repository.

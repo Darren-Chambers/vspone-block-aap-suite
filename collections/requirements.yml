@@ -1,0 +1,6 @@
+---
+# Collections used by the suite. Pinned so every customer runs a tested combination.
+# The execution environment definition reads this file too.
+collections:
+  - name: hitachivantara.vspone_block
+    version: "4.9.2"

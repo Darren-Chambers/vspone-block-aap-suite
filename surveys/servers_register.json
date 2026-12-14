@@ -1,0 +1,123 @@
+{
+  "name": "VSP | Servers | Register",
+  "description": "Register a server for storage allocation. Only name, OS type and one identifier are required.",
+  "spec": [
+    {
+      "question_name": "Server name",
+      "question_description": "Letters, digits, '.', '_' or '-'; up to 64 characters. Becomes the host name in the 'VSP | Servers' inventory.",
+      "variable": "srv_name",
+      "type": "text",
+      "required": true,
+      "min": 1,
+      "max": 64,
+      "default": ""
+    },
+    {
+      "question_name": "Description",
+      "question_description": "Optional, up to 256 characters.",
+      "variable": "srv_description",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 256,
+      "default": ""
+    },
+    {
+      "question_name": "OS type",
+      "question_description": "Sets the host mode on the array.",
+      "variable": "srv_os_type",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["LINUX", "VMWARE EX", "WINDOWS EX", "VMWARE", "WINDOWS", "AIX", "SOLARIS", "HP UX", "TRU64", "OVMS", "NETWARE"],
+      "default": "LINUX"
+    },
+    {
+      "question_name": "FC WWNs (FC servers)",
+      "question_description": "One WWN per line. Add a nickname after a comma, e.g. 10:00:00:00:c9:12:34:56,app01-HBA1",
+      "variable": "srv_fc_wwns",
+      "type": "textarea",
+      "required": false,
+      "min": 0,
+      "max": 4096,
+      "default": ""
+    },
+    {
+      "question_name": "iSCSI name (iSCSI servers)",
+      "question_description": "Initiator IQN, e.g. iqn.1994-05.com.redhat:app01",
+      "variable": "srv_iscsi_name",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 223,
+      "default": ""
+    },
+    {
+      "question_name": "Host NQN (FC-NVMe servers)",
+      "question_description": "e.g. contents of /etc/nvme/hostnqn on Linux",
+      "variable": "srv_host_nqn",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 223,
+      "default": ""
+    },
+    {
+      "question_name": "Host NQN nickname",
+      "question_description": "Optional nickname for the host NQN on the array.",
+      "variable": "srv_host_nqn_nickname",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 64,
+      "default": ""
+    },
+    {
+      "question_name": "IP address or host name (optional)",
+      "question_description": "Only needed for Discover and path checks, which log in to the server.",
+      "variable": "srv_ip_address",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 253,
+      "default": ""
+    },
+    {
+      "question_name": "Server groups (optional)",
+      "question_description": "Comma-separated, e.g. Prod-ESXi. Groups are created if they do not exist.",
+      "variable": "srv_server_groups",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 512,
+      "default": ""
+    },
+    {
+      "question_name": "Host mode options (optional)",
+      "question_description": "Comma-separated numbers. Leave empty to use no host mode options.",
+      "variable": "srv_host_mode_options",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 128,
+      "default": ""
+    },
+    {
+      "question_name": "If the server already exists",
+      "question_description": "Update replaces its identifiers, OS type, description and host mode options; other host variables are kept.",
+      "variable": "srv_on_existing",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Fail if it exists", "Update if it exists"],
+      "default": "Fail if it exists"
+    },
+    {
+      "question_name": "Run mode",
+      "question_description": "Dry run shows the plan and changes nothing.",
+      "variable": "srv_run_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Dry run", "Apply"],
+      "default": "Dry run"
+    }
+  ]
+}

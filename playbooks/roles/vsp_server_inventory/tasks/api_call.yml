@@ -1,0 +1,39 @@
+---
+# One AAP controller API call.
+# Input:  vsp_server_inventory_call: {method, path, body}
+# Output: vsp_server_inventory_response (parsed JSON body, or {})
+# The call itself is no_log so the auth header never reaches the job output;
+# the check below reports the HTTP status and API error text instead.
+
+- name: Call AAP API
+  ansible.builtin.uri:
+    url: "{{ aap_api_base }}{{ vsp_server_inventory_call.path }}"
+    method: "{{ vsp_server_inventory_call.method | default('GET') }}"
+    body: "{{ vsp_server_inventory_call.body | default(omit) }}"
+    body_format: json
+    headers: "{{ aap_api_headers }}"
+    url_username: "{{ omit if (aap_api_token | trim) else (aap_api_username | trim) }}"
+    url_password: "{{ omit if (aap_api_token | trim) else aap_api_password }}"
+    force_basic_auth: "{{ not (aap_api_token | trim) }}"
+    validate_certs: "{{ aap_api_validate_certs }}"
+    status_code: [200, 201, 204]
+    timeout: 60
+  register: vsp_server_inventory_raw
+  no_log: true
+  failed_when: false
+  changed_when: (vsp_server_inventory_call.method | default('GET')) != 'GET'
+
+- name: Check AAP API response
+  ansible.builtin.assert:
+    that:
+      - vsp_server_inventory_raw.status | default(-1) in [200, 201, 204]
+    fail_msg: >-
+      AAP API {{ vsp_server_inventory_call.method | default('GET') }}
+      {{ aap_api_prefix }}{{ vsp_server_inventory_call.path }}
+      returned HTTP {{ vsp_server_inventory_raw.status | default('none') }}:
+      {{ vsp_server_inventory_raw.json | default(vsp_server_inventory_raw.msg | default('no response')) }}
+    quiet: true
+
+- name: Store AAP API response
+  ansible.builtin.set_fact:
+    vsp_server_inventory_response: "{{ vsp_server_inventory_raw.json | default({}) }}"

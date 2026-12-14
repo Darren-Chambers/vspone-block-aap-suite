@@ -1,0 +1,54 @@
+---
+- name: Stop on invalid input
+  ansible.builtin.fail:
+    msg: "{{ ['Input has ' ~ (vsp_server_inventory_input_errors | length) ~ ' error(s); nothing was changed.']
+             + vsp_server_inventory_input_errors }}"
+  when: vsp_server_inventory_input_errors | length > 0
+
+- name: Check that an AAP credential is attached
+  ansible.builtin.assert:
+    that:
+      - aap_api_host | trim | length > 0
+      - (aap_api_token | trim | length > 0) or (aap_api_username | trim | length > 0)
+    fail_msg: >-
+      No AAP API credential found. Attach a 'Red Hat Ansible Automation Platform'
+      credential to this job template (see docs/setup.md).
+    quiet: true
+
+- name: Load the inventory
+  ansible.builtin.include_tasks: load.yml
+
+- name: Plan the changes
+  ansible.builtin.set_fact:
+    vsp_server_inventory_plan: >-
+      {{ vsp_server_inventory_servers | vsp_server_plan(
+           vsp_server_inventory_hosts,
+           vsp_server_inventory_group_ids.keys() | list,
+           vsp_server_inventory_membership,
+           vsp_server_inventory_on_existing) }}
+
+- name: Stop on conflicts with the inventory
+  ansible.builtin.fail:
+    msg: "{{ ['Found ' ~ (vsp_server_inventory_plan.errors | length) ~ ' conflict(s); nothing was changed.']
+             + vsp_server_inventory_plan.errors }}"
+  when: vsp_server_inventory_plan.errors | length > 0
+
+- name: Show the plan
+  ansible.builtin.debug:
+    msg: "{{ [(('APPLY' if vsp_server_inventory_apply | bool else 'DRY RUN')
+               ~ ': ' ~ vsp_server_inventory_plan.counts['create'] ~ ' create, '
+               ~ vsp_server_inventory_plan.counts['update'] ~ ' update, '
+               ~ vsp_server_inventory_plan.counts['unchanged'] ~ ' unchanged, '
+               ~ vsp_server_inventory_plan.counts['skip'] ~ ' skipped')]
+             + (['New groups: ' ~ (vsp_server_inventory_plan.groups_to_create | join(', '))]
+                if vsp_server_inventory_plan.groups_to_create else [])
+             + (vsp_server_inventory_plan['items'] | map(attribute='summary') | list) }}"
+
+- name: Apply the plan
+  ansible.builtin.include_tasks: apply.yml
+  when: vsp_server_inventory_apply | bool
+
+- name: Report dry run
+  ansible.builtin.debug:
+    msg: "Dry run only: the inventory was not changed. Run again with 'Apply' to make these changes."
+  when: not (vsp_server_inventory_apply | bool)
