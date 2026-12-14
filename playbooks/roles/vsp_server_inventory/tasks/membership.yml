@@ -1,13 +1,12 @@
 ---
 - name: Read hosts of group
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: "/groups/{{ vsp_server_inventory_group.value }}/hosts/"
+  aap_api:
+    all_pages: true
+    path: "/groups/{{ vsp_server_inventory_group.value }}/hosts/"
+  register: vsp_server_inventory_api
 
 - name: Keep group members
   ansible.builtin.set_fact:
     vsp_server_inventory_membership: >-
       {{ vsp_server_inventory_membership | combine({vsp_server_inventory_group.key:
-         aap_api_items | map(attribute='name') | list}) }}
+         vsp_server_inventory_api['items'] | map(attribute='name') | list}) }}

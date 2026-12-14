@@ -55,7 +55,7 @@ The bootstrap creates the credential types, the server inventory and every job t
 ```
 config/            the AAP objects the bootstrap creates (aap_objects.yml)
 credential_types/   AAP custom credential types
-playbooks/          one playbook per job template, plus roles and filter plugins
+playbooks/          one playbook per job template, plus roles, filter plugins and the aap_api module (library/)
 surveys/            survey specs for each job template
 execution-environment/  ansible-builder definition
 docs/               setup, design notes, one page per template, example imports

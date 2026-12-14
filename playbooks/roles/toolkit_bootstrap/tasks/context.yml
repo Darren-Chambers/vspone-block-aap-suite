@@ -8,17 +8,14 @@
   when: (toolkit_bootstrap_job_id | int) > 0
   block:
     - name: Read job
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          path: "/jobs/{{ toolkit_bootstrap_job_id }}/"
+      aap_api:
+        path: "/jobs/{{ toolkit_bootstrap_job_id }}/"
+      register: toolkit_bootstrap_api
 
     - name: Keep job project and credentials
       ansible.builtin.set_fact:
-        toolkit_bootstrap_project_id: "{{ aap_api_response.project }}"
-        toolkit_bootstrap_job_credentials: "{{ aap_api_response.summary_fields.credentials | default([]) }}"
+        toolkit_bootstrap_project_id: "{{ toolkit_bootstrap_api.json.project }}"
+        toolkit_bootstrap_job_credentials: "{{ toolkit_bootstrap_api.json.summary_fields.credentials | default([]) }}"
 
 - name: Find the project by name (command line)
   when: (toolkit_bootstrap_job_id | int) == 0
@@ -35,34 +32,30 @@
         quiet: true
 
     - name: Look up project
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: list
-      vars:
-        aap_api_list_path: "/projects/?name={{ toolkit_bootstrap_project | urlencode }}"
+      aap_api:
+        all_pages: true
+        path: "/projects/?name={{ toolkit_bootstrap_project | urlencode }}"
+      register: toolkit_bootstrap_api
 
     - name: Check exactly one project matches
       ansible.builtin.assert:
-        that: aap_api_items | length == 1
-        fail_msg: "Expected one project named {{ toolkit_bootstrap_project | to_json }}, found {{ aap_api_items | length }}."
+        that: toolkit_bootstrap_api['items'] | length == 1
+        fail_msg: "Expected one project named {{ toolkit_bootstrap_project | to_json }}, found {{ toolkit_bootstrap_api['items'] | length }}."
         quiet: true
 
     - name: Keep project id
       ansible.builtin.set_fact:
-        toolkit_bootstrap_project_id: "{{ aap_api_items[0].id }}"
+        toolkit_bootstrap_project_id: "{{ toolkit_bootstrap_api['items'][0].id }}"
 
 - name: Read project
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: call
-  vars:
-    aap_api_call:
-      path: "/projects/{{ toolkit_bootstrap_project_id }}/"
+  aap_api:
+    path: "/projects/{{ toolkit_bootstrap_project_id }}/"
+  register: toolkit_bootstrap_api
 
 - name: Keep project details
   ansible.builtin.set_fact:
-    toolkit_bootstrap_project_name: "{{ aap_api_response.name }}"
-    toolkit_bootstrap_org_id: "{{ aap_api_response.organization }}"
+    toolkit_bootstrap_project_name: "{{ toolkit_bootstrap_api.json.name }}"
+    toolkit_bootstrap_org_id: "{{ toolkit_bootstrap_api.json.organization }}"
 
 - name: Pick the AAP credential from this job
   ansible.builtin.set_fact:
@@ -74,15 +67,14 @@
   when: (toolkit_bootstrap_job_id | int) == 0
   block:
     - name: Look up credential
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: list
-      vars:
-        aap_api_list_path: "/credentials/?name={{ toolkit_bootstrap_aap_credential | urlencode }}"
+      aap_api:
+        all_pages: true
+        path: "/credentials/?name={{ toolkit_bootstrap_aap_credential | urlencode }}"
+      register: toolkit_bootstrap_api
 
     - name: Keep credential
       ansible.builtin.set_fact:
-        toolkit_bootstrap_aap_cred: "{{ aap_api_items[0] if aap_api_items | length == 1 else None }}"
+        toolkit_bootstrap_aap_cred: "{{ toolkit_bootstrap_api['items'][0] if toolkit_bootstrap_api['items'] | length == 1 else None }}"
 
 - name: Check the AAP credential was found
   ansible.builtin.assert:
@@ -97,21 +89,20 @@
   when: toolkit_bootstrap_execution_environment | length > 0
   block:
     - name: Look up execution environment
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: list
-      vars:
-        aap_api_list_path: "/execution_environments/?name={{ toolkit_bootstrap_execution_environment | urlencode }}"
+      aap_api:
+        all_pages: true
+        path: "/execution_environments/?name={{ toolkit_bootstrap_execution_environment | urlencode }}"
+      register: toolkit_bootstrap_api
 
     - name: Check exactly one execution environment matches
       ansible.builtin.assert:
-        that: aap_api_items | length == 1
+        that: toolkit_bootstrap_api['items'] | length == 1
         fail_msg: "Expected one execution environment named {{ toolkit_bootstrap_execution_environment | to_json }}."
         quiet: true
 
 - name: Keep context
   ansible.builtin.set_fact:
-    toolkit_bootstrap_ee_id: "{{ aap_api_items[0].id if toolkit_bootstrap_execution_environment | length > 0 else 0 }}"
+    toolkit_bootstrap_ee_id: "{{ toolkit_bootstrap_api['items'][0].id if toolkit_bootstrap_execution_environment | length > 0 else 0 }}"
     toolkit_bootstrap_context_line: >-
       Project {{ toolkit_bootstrap_project_name | to_json }} (id {{ toolkit_bootstrap_project_id }},
       organization {{ toolkit_bootstrap_org_id }}), AAP credential {{ toolkit_bootstrap_aap_cred.name | to_json }},

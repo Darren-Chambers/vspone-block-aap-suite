@@ -17,17 +17,18 @@
     toolkit_bootstrap_jt_notes: []
 
 - name: Look up job template
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: "/job_templates/?name={{ toolkit_bootstrap_jt.name | urlencode }}"
+  aap_api:
+    all_pages: true
+    path: "/job_templates/?name={{ toolkit_bootstrap_jt.name | urlencode }}"
+  register: toolkit_bootstrap_api
 
 - name: Compare job template
   ansible.builtin.set_fact:
-    toolkit_bootstrap_jt_existing: "{{ aap_api_items[0] if aap_api_items | length > 0 else {} }}"
-    toolkit_bootstrap_jt_id: "{{ aap_api_items[0].id if aap_api_items | length > 0 else 0 }}"
-    toolkit_bootstrap_jt_changed: "{{ (aap_api_items[0] | tb_changed(toolkit_bootstrap_jt_body)) if aap_api_items | length > 0 else [] }}"
+    toolkit_bootstrap_jt_existing: "{{ toolkit_bootstrap_api['items'][0] if toolkit_bootstrap_api['items'] | length > 0 else {} }}"
+    toolkit_bootstrap_jt_id: "{{ toolkit_bootstrap_api['items'][0].id if toolkit_bootstrap_api['items'] | length > 0 else 0 }}"
+    toolkit_bootstrap_jt_changed: >-
+      {{ (toolkit_bootstrap_api['items'][0] | tb_changed(toolkit_bootstrap_jt_body))
+         if toolkit_bootstrap_api['items'] | length > 0 else [] }}
 
 - name: Create job template
   when:
@@ -35,28 +36,22 @@
     - (toolkit_bootstrap_jt_id | int) == 0
   block:
     - name: Create job template in AAP
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          method: POST
-          path: /job_templates/
-          body: "{{ toolkit_bootstrap_jt_body }}"
+      aap_api:
+        method: POST
+        path: /job_templates/
+        body: "{{ toolkit_bootstrap_jt_body }}"
+      register: toolkit_bootstrap_api
 
     - name: Keep new job template id
       ansible.builtin.set_fact:
-        toolkit_bootstrap_jt_id: "{{ aap_api_response.id }}"
+        toolkit_bootstrap_jt_id: "{{ toolkit_bootstrap_api.json.id }}"
 
 - name: Update job template
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: call
-  vars:
-    aap_api_call:
-      method: PATCH
-      path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/"
-      body: "{{ toolkit_bootstrap_jt_body | dict2items | selectattr('key', 'in', toolkit_bootstrap_jt_changed) | items2dict }}"
+  aap_api:
+    method: PATCH
+    path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/"
+    body: "{{ toolkit_bootstrap_jt_body | dict2items | selectattr('key', 'in', toolkit_bootstrap_jt_changed) | items2dict }}"
+  register: toolkit_bootstrap_api
   when:
     - toolkit_bootstrap_apply | bool
     - toolkit_bootstrap_jt_changed | length > 0
@@ -65,44 +60,35 @@
   when: toolkit_bootstrap_jt.survey is defined
   block:
     - name: Read current survey
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/survey_spec/"
+      aap_api:
+        path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/survey_spec/"
+      register: toolkit_bootstrap_api
       when: (toolkit_bootstrap_jt_id | int) > 0
 
     - name: Compare survey
       ansible.builtin.set_fact:
         toolkit_bootstrap_survey_differs: >-
           {{ ((toolkit_bootstrap_jt_id | int) == 0)
-             or (aap_api_response | tb_survey_differs(toolkit_bootstrap_jt_survey))
+             or (toolkit_bootstrap_api.json | tb_survey_differs(toolkit_bootstrap_jt_survey))
              or not (toolkit_bootstrap_jt_existing.survey_enabled | default(false)) }}
 
     - name: Write survey
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          method: POST
-          path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/survey_spec/"
-          body: "{{ toolkit_bootstrap_jt_survey }}"
+      aap_api:
+        method: POST
+        path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/survey_spec/"
+        body: "{{ toolkit_bootstrap_jt_survey }}"
+      register: toolkit_bootstrap_api
       when:
         - toolkit_bootstrap_apply | bool
         - toolkit_bootstrap_survey_differs | bool
 
     - name: Enable survey
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          method: PATCH
-          path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/"
-          body:
-            survey_enabled: true
+      aap_api:
+        method: PATCH
+        path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/"
+        body:
+          survey_enabled: true
+      register: toolkit_bootstrap_api
       when:
         - toolkit_bootstrap_apply | bool
         - not (toolkit_bootstrap_jt_existing.survey_enabled | default(false))
@@ -116,28 +102,24 @@
   when: toolkit_bootstrap_jt.aap_credential | default(false) | bool
   block:
     - name: Read attached credentials
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: list
-      vars:
-        aap_api_list_path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/credentials/"
+      aap_api:
+        all_pages: true
+        path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/credentials/"
+      register: toolkit_bootstrap_api
       when: (toolkit_bootstrap_jt_id | int) > 0
 
     - name: Check AAP credential is attached
       ansible.builtin.set_fact:
         toolkit_bootstrap_needs_cred: >-
           {{ ((toolkit_bootstrap_jt_existing | length) == 0)
-             or not (aap_api_items | tb_has_aap_credential(toolkit_bootstrap_aap_cred.id)) }}
+             or not (toolkit_bootstrap_api['items'] | tb_has_aap_credential(toolkit_bootstrap_aap_cred.id)) }}
 
     - name: Attach AAP credential
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          method: POST
-          path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/credentials/"
-          body: "{{ {'id': toolkit_bootstrap_aap_cred.id | int} }}"
+      aap_api:
+        method: POST
+        path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/credentials/"
+        body: "{{ {'id': toolkit_bootstrap_aap_cred.id | int} }}"
+      register: toolkit_bootstrap_api
       when:
         - toolkit_bootstrap_apply | bool
         - toolkit_bootstrap_needs_cred | bool
@@ -148,28 +130,24 @@
       when: toolkit_bootstrap_needs_cred | bool
 
 - name: Read labels
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/labels/"
+  aap_api:
+    all_pages: true
+    path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/labels/"
+  register: toolkit_bootstrap_api
   when: (toolkit_bootstrap_jt_id | int) > 0
 
 - name: Check label is attached
   ansible.builtin.set_fact:
     toolkit_bootstrap_needs_label: >-
       {{ ((toolkit_bootstrap_jt_existing | length) == 0)
-         or ((toolkit_bootstrap_label_id | int) not in (aap_api_items | map(attribute='id') | list)) }}
+         or ((toolkit_bootstrap_label_id | int) not in (toolkit_bootstrap_api['items'] | map(attribute='id') | list)) }}
 
 - name: Attach label
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: call
-  vars:
-    aap_api_call:
-      method: POST
-      path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/labels/"
-      body: "{{ {'id': toolkit_bootstrap_label_id | int} }}"
+  aap_api:
+    method: POST
+    path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/labels/"
+    body: "{{ {'id': toolkit_bootstrap_label_id | int} }}"
+  register: toolkit_bootstrap_api
   when:
     - toolkit_bootstrap_apply | bool
     - toolkit_bootstrap_needs_label | bool

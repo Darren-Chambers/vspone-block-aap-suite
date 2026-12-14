@@ -13,15 +13,14 @@
     tasks_from: context
 
 - name: Look up the credential type
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: "/credential_types/?name={{ vsp_array_onboard_type_names[vsp_array_onboard_role] | urlencode }}"
+  aap_api:
+    all_pages: true
+    path: "/credential_types/?name={{ vsp_array_onboard_type_names[vsp_array_onboard_role] | urlencode }}"
+  register: vsp_array_onboard_api
 
 - name: Check the credential type exists
   ansible.builtin.assert:
-    that: aap_api_items | length == 1
+    that: vsp_array_onboard_api['items'] | length == 1
     fail_msg: >-
       Credential type {{ vsp_array_onboard_type_names[vsp_array_onboard_role] | to_json }} not found.
       Run 'Storage Toolkit | Admin | Bootstrap' first.
@@ -29,37 +28,35 @@
 
 - name: Keep credential type and name
   ansible.builtin.set_fact:
-    vsp_array_onboard_type_id: "{{ aap_api_items[0].id }}"
+    vsp_array_onboard_type_id: "{{ vsp_array_onboard_api['items'][0].id }}"
     vsp_array_onboard_cred_name: >-
       {{ vsp_array_onboard_name if vsp_array_onboard_name | length > 0 else
          'Storage Toolkit | ' ~ vsp_array_onboard_identity.model ~ ' ' ~ vsp_array_onboard_identity.serial }}
 
 - name: Read existing credentials of this type
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: "/credentials/?credential_type={{ vsp_array_onboard_type_id }}"
+  aap_api:
+    all_pages: true
+    path: "/credentials/?credential_type={{ vsp_array_onboard_type_id }}"
+  register: vsp_array_onboard_api
 
 - name: Find a credential for the same array
   ansible.builtin.set_fact:
     vsp_array_onboard_same_serial: >-
-      {{ aap_api_items | selectattr('inputs.serial', 'defined')
+      {{ vsp_array_onboard_api['items'] | selectattr('inputs.serial', 'defined')
          | selectattr('inputs.serial', 'equalto', vsp_array_onboard_identity.serial) | list }}
 
 - name: Look up the credential name
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: >-
+  aap_api:
+    all_pages: true
+    path: >-
       /credentials/?name={{ vsp_array_onboard_cred_name | urlencode }}&organization={{ toolkit_bootstrap_org_id }}
+  register: vsp_array_onboard_api
 
 - name: Plan
   ansible.builtin.set_fact:
     vsp_array_onboard_existing: "{{ vsp_array_onboard_same_serial[0] if vsp_array_onboard_same_serial | length > 0 else {} }}"
     vsp_array_onboard_name_taken: >-
-      {{ aap_api_items | rejectattr('id', 'in', vsp_array_onboard_same_serial | map(attribute='id') | list) | list | length > 0 }}
+      {{ vsp_array_onboard_api['items'] | rejectattr('id', 'in', vsp_array_onboard_same_serial | map(attribute='id') | list) | list | length > 0 }}
 
 - name: Stop if the array is already onboarded
   ansible.builtin.fail:
@@ -92,30 +89,24 @@
   no_log: true
 
 - name: Create the credential
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: call
-  vars:
-    aap_api_call:
-      method: POST
-      path: /credentials/
-      body: >-
-        {{ {'name': vsp_array_onboard_cred_name, 'description': vsp_array_onboard_description,
-            'organization': toolkit_bootstrap_org_id | int, 'credential_type': vsp_array_onboard_type_id | int,
-            'inputs': vsp_array_onboard_inputs} }}
+  aap_api:
+    method: POST
+    path: /credentials/
+    body: >-
+      {{ {'name': vsp_array_onboard_cred_name, 'description': vsp_array_onboard_description,
+          'organization': toolkit_bootstrap_org_id | int, 'credential_type': vsp_array_onboard_type_id | int,
+          'inputs': vsp_array_onboard_inputs} }}
+  register: vsp_array_onboard_api
   when:
     - vsp_array_onboard_apply | bool
     - vsp_array_onboard_existing | length == 0
 
 - name: Update the credential
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: call
-  vars:
-    aap_api_call:
-      method: PATCH
-      path: "/credentials/{{ vsp_array_onboard_existing.id }}/"
-      body: "{{ {'description': vsp_array_onboard_description, 'inputs': vsp_array_onboard_inputs} }}"
+  aap_api:
+    method: PATCH
+    path: "/credentials/{{ vsp_array_onboard_existing.id }}/"
+    body: "{{ {'description': vsp_array_onboard_description, 'inputs': vsp_array_onboard_inputs} }}"
+  register: vsp_array_onboard_api
   when:
     - vsp_array_onboard_apply | bool
     - vsp_array_onboard_existing | length > 0

@@ -32,5 +32,3 @@ aap_api_prefix: /api/controller/v2
 aap_api_base: >-
   {{ ((aap_api_host | trim) if (aap_api_host | trim) is match('^https?://')
       else 'https://' ~ (aap_api_host | trim)) | regex_replace('/+$', '') }}{{ aap_api_prefix }}
-aap_api_headers: >-
-  {{ {'Authorization': 'Bearer ' ~ (aap_api_token | trim)} if (aap_api_token | trim) else {} }}

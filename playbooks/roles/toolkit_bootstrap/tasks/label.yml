@@ -1,15 +1,14 @@
 ---
 - name: Look up label
-  ansible.builtin.include_role:
-    name: aap_api
-    tasks_from: list
-  vars:
-    aap_api_list_path: >-
+  aap_api:
+    all_pages: true
+    path: >-
       /labels/?name={{ toolkit_bootstrap_objects.label | urlencode }}&organization={{ toolkit_bootstrap_org_id }}
+  register: toolkit_bootstrap_api
 
 - name: Keep label id
   ansible.builtin.set_fact:
-    toolkit_bootstrap_label_id: "{{ aap_api_items[0].id if aap_api_items | length > 0 else 0 }}"
+    toolkit_bootstrap_label_id: "{{ toolkit_bootstrap_api['items'][0].id if toolkit_bootstrap_api['items'] | length > 0 else 0 }}"
 
 - name: Create label
   when: (toolkit_bootstrap_label_id | int) == 0
@@ -19,17 +18,14 @@
         toolkit_bootstrap_report: "{{ toolkit_bootstrap_report + ['create label ' ~ toolkit_bootstrap_objects.label] }}"
 
     - name: Create label in AAP
-      ansible.builtin.include_role:
-        name: aap_api
-        tasks_from: call
-      vars:
-        aap_api_call:
-          method: POST
-          path: /labels/
-          body: "{{ {'name': toolkit_bootstrap_objects.label, 'organization': toolkit_bootstrap_org_id | int} }}"
+      aap_api:
+        method: POST
+        path: /labels/
+        body: "{{ {'name': toolkit_bootstrap_objects.label, 'organization': toolkit_bootstrap_org_id | int} }}"
+      register: toolkit_bootstrap_api
       when: toolkit_bootstrap_apply | bool
 
     - name: Keep new label id
       ansible.builtin.set_fact:
-        toolkit_bootstrap_label_id: "{{ aap_api_response.id }}"
+        toolkit_bootstrap_label_id: "{{ toolkit_bootstrap_api.json.id }}"
       when: toolkit_bootstrap_apply | bool

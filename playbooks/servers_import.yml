@@ -11,6 +11,13 @@
   gather_facts: false
   vars_files:
     - vars/aap_api.yml
+  module_defaults:
+    aap_api:
+      base_url: "{{ aap_api_base }}"
+      username: "{{ omit if (aap_api_token | trim) else (aap_api_username | trim) }}"
+      password: "{{ omit if (aap_api_token | trim) else aap_api_password }}"
+      token: "{{ (aap_api_token | trim) or omit }}"
+      validate_certs: "{{ aap_api_validate_certs }}"
 
   tasks:
     - name: Parse and validate the import
