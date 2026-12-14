@@ -33,6 +33,12 @@ job_templates:
     playbook: playbooks/admin_validate_credentials.yml
     ask_credential_on_launch: true
 
+  - name: "Storage Toolkit | Arrays | Onboard"
+    description: "Log in to an array, read its serial, and store it as an array credential"
+    playbook: playbooks/arrays_onboard.yml
+    survey: surveys/arrays_onboard.json
+    aap_credential: true
+
   - name: "Storage Toolkit | Servers | Register"
     description: "Register or update one server (FC, iSCSI, FC-NVMe)"
     playbook: playbooks/servers_register.yml

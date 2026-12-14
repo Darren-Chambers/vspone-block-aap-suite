@@ -49,18 +49,15 @@ CONTROLLER_HOST=https://aap.example.com CONTROLLER_USERNAME=admin CONTROLLER_PAS
 
 Add `CONTROLLER_VERIFY_SSL=false` for a self-signed certificate, and `-e aap_api_prefix=/api/v2` for AAP 2.4.
 
-## 4. Array credentials
+## 4. Onboard your arrays
 
-The credential type now exists. For each array: **Credentials → Create credential**
-- Name: for example `Storage Toolkit | DC1-5600-40123`
-- Credential type: `Storage Toolkit | Array Primary`
-- Address, serial, username, password; optionally tick *Validate TLS certificate* and paste the CA chain.
+Run `Storage Toolkit | Arrays | Onboard` once per array: enter the address, username and password (the password question is encrypted by AAP). The job logs in, reads the array's model and serial, and stores a `Storage Toolkit | Array Primary` credential named `Storage Toolkit | <model> <serial>`. Nothing is stored if the login fails. Run it as a dry run first to test the login.
 
-Create a `Storage Toolkit | Array Secondary` credential only for arrays used as the secondary in replication templates.
+You can still create array credentials by hand (**Credentials → Create credential**, type `Storage Toolkit | Array Primary`) if you prefer.
 
 ## 5. First run
 
-1. `Storage Toolkit | Admin | Validate Array Credentials`: pick an array credential at launch; the job confirms its serial and prints model and microcode.
+1. `Storage Toolkit | Admin | Validate Array Credentials` (optional after Onboard, which already checks the login): pick an array credential at launch.
 2. `Storage Toolkit | Servers | Import`: paste a VSP360 server export, **Dry run** first, then **Apply**.
 3. Look at the `Storage Toolkit | Servers` inventory → Hosts and Groups.
 

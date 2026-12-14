@@ -1,0 +1,133 @@
+---
+- name: Check the array was read
+  ansible.builtin.assert:
+    that:
+      - vsp_array_onboard_identity.serial | default('') | length > 0
+      - vsp_array_onboard_role in vsp_array_onboard_type_names
+    fail_msg: The array's serial number could not be read, so nothing was stored.
+    quiet: true
+
+- name: Work out organisation and AAP credential from this job
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: context
+
+- name: Look up the credential type
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: list
+  vars:
+    aap_api_list_path: "/credential_types/?name={{ vsp_array_onboard_type_names[vsp_array_onboard_role] | urlencode }}"
+
+- name: Check the credential type exists
+  ansible.builtin.assert:
+    that: aap_api_items | length == 1
+    fail_msg: >-
+      Credential type {{ vsp_array_onboard_type_names[vsp_array_onboard_role] | to_json }} not found.
+      Run 'Storage Toolkit | Admin | Bootstrap' first.
+    quiet: true
+
+- name: Keep credential type and name
+  ansible.builtin.set_fact:
+    vsp_array_onboard_type_id: "{{ aap_api_items[0].id }}"
+    vsp_array_onboard_cred_name: >-
+      {{ vsp_array_onboard_name if vsp_array_onboard_name | length > 0 else
+         'Storage Toolkit | ' ~ vsp_array_onboard_identity.model ~ ' ' ~ vsp_array_onboard_identity.serial }}
+
+- name: Read existing credentials of this type
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: list
+  vars:
+    aap_api_list_path: "/credentials/?credential_type={{ vsp_array_onboard_type_id }}"
+
+- name: Find a credential for the same array
+  ansible.builtin.set_fact:
+    vsp_array_onboard_same_serial: >-
+      {{ aap_api_items | selectattr('inputs.serial', 'defined')
+         | selectattr('inputs.serial', 'equalto', vsp_array_onboard_identity.serial) | list }}
+
+- name: Look up the credential name
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: list
+  vars:
+    aap_api_list_path: >-
+      /credentials/?name={{ vsp_array_onboard_cred_name | urlencode }}&organization={{ toolkit_bootstrap_org_id }}
+
+- name: Plan
+  ansible.builtin.set_fact:
+    vsp_array_onboard_existing: "{{ vsp_array_onboard_same_serial[0] if vsp_array_onboard_same_serial | length > 0 else {} }}"
+    vsp_array_onboard_name_taken: >-
+      {{ aap_api_items | rejectattr('id', 'in', vsp_array_onboard_same_serial | map(attribute='id') | list) | list | length > 0 }}
+
+- name: Stop if the array is already onboarded
+  ansible.builtin.fail:
+    msg: >-
+      Array {{ vsp_array_onboard_identity.serial }} already has the credential
+      {{ vsp_array_onboard_existing.name | to_json }}. Choose 'Update if it exists' to change it.
+  when:
+    - vsp_array_onboard_existing | length > 0
+    - vsp_array_onboard_on_existing != 'update'
+
+- name: Stop if the name belongs to another credential
+  ansible.builtin.fail:
+    msg: >-
+      A different credential is already named {{ vsp_array_onboard_cred_name | to_json }}.
+      Enter another credential name.
+  when:
+    - vsp_array_onboard_existing | length == 0
+    - vsp_array_onboard_name_taken | bool
+
+- name: Build the credential
+  ansible.builtin.set_fact:
+    vsp_array_onboard_inputs: >-
+      {{ {'address': vsp_array_onboard_address, 'serial': vsp_array_onboard_identity.serial,
+          'username': vsp_array_onboard_username, 'password': vsp_array_onboard_password,
+          'validate_cert': vsp_array_onboard_validate_cert | bool}
+         | combine({'ca_cert': vsp_array_onboard_ca_cert} if vsp_array_onboard_ca_cert | length > 0 else {}) }}
+    vsp_array_onboard_description: >-
+      {{ vsp_array_onboard_identity.model }} serial {{ vsp_array_onboard_identity.serial }},
+      microcode {{ vsp_array_onboard_identity.microcode | default('unknown') }} (onboarded by the Storage Toolkit)
+  no_log: true
+
+- name: Create the credential
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
+  vars:
+    aap_api_call:
+      method: POST
+      path: /credentials/
+      body: >-
+        {{ {'name': vsp_array_onboard_cred_name, 'description': vsp_array_onboard_description,
+            'organization': toolkit_bootstrap_org_id | int, 'credential_type': vsp_array_onboard_type_id | int,
+            'inputs': vsp_array_onboard_inputs} }}
+  when:
+    - vsp_array_onboard_apply | bool
+    - vsp_array_onboard_existing | length == 0
+
+- name: Update the credential
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
+  vars:
+    aap_api_call:
+      method: PATCH
+      path: "/credentials/{{ vsp_array_onboard_existing.id }}/"
+      body: "{{ {'description': vsp_array_onboard_description, 'inputs': vsp_array_onboard_inputs} }}"
+  when:
+    - vsp_array_onboard_apply | bool
+    - vsp_array_onboard_existing | length > 0
+
+- name: Report
+  ansible.builtin.debug:
+    msg: "{{ [
+      ('APPLY' if vsp_array_onboard_apply | bool else 'DRY RUN') ~ ': '
+        ~ (('update ' ~ vsp_array_onboard_existing.name) if vsp_array_onboard_existing | length > 0
+           else ('create ' ~ vsp_array_onboard_cred_name))
+        ~ ' (' ~ vsp_array_onboard_type_names[vsp_array_onboard_role] ~ ')',
+      'Array: ' ~ vsp_array_onboard_identity.model ~ ' serial ' ~ vsp_array_onboard_identity.serial
+        ~ ', microcode ' ~ (vsp_array_onboard_identity.microcode | default('unknown')) ~ ', login OK',
+      'Stored in AAP; the password is encrypted in the credential.' if vsp_array_onboard_apply | bool
+        else 'Dry run only: nothing was stored. Run again with Apply.' ] }}"

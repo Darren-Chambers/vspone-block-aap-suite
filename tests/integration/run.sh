@@ -40,8 +40,8 @@ expect() {  # $1 description, $2 expected text, rest: ansible-playbook args
 CLI=(-e "bootstrap_project='Storage Toolkit'" -e "bootstrap_aap_credential='Storage Toolkit | AAP access'")
 API="$CONTROLLER_HOST/api/controller/v2"
 expect "bootstrap dry run plans everything" "create job template Storage Toolkit | Servers | Register" admin_bootstrap.yml "${CLI[@]}"
-expect "bootstrap apply (command line)"     "APPLY: 7 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
-expect "bootstrap in AAP is idempotent"     "0 to create or update, 7 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+expect "bootstrap apply (command line)"     "APPLY: 8 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
+expect "bootstrap in AAP is idempotent"     "0 to create or update, 8 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 python3 - "$API" <<'PYEOF'
 import json, sys, urllib.request, base64
@@ -73,6 +73,35 @@ cp -r "$ROOT" "$WORK/repo"
 sed -i 's/label: Array address/label: Array management address/' "$WORK/repo/credential_types/vsp_one_block_primary.inputs.yml"
 expect "in-use credential type only warns"  "WARNING credential type Storage Toolkit | Array Primary differs (inputs)" \
   admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply -e toolkit_bootstrap_root="$WORK/repo"
+
+# ---------- Arrays | Onboard (array login skipped: identity supplied as if read from the array) ----------
+ARR=(--skip-tags array_check -e awx_job_id=500 -e arr_address=192.0.2.60 -e arr_username=svc-toolkit -e arr_password=Secret-123
+     -e '{"arr_identity": {"serial": "810045", "model": "VSP One B28", "microcode": "A3-05-42-40/00"}}')
+expect "onboard dry run"                    'DRY RUN: create Storage Toolkit | VSP One B28 810045 (Storage Toolkit | Array Primary)' arrays_onboard.yml "${ARR[@]}"
+expect "onboard apply creates credential"   'APPLY: create Storage Toolkit | VSP One B28 810045'   arrays_onboard.yml "${ARR[@]}" -e arr_run_mode=Apply
+python3 - "$API" <<'PYEOF'
+import json, sys, urllib.request, base64
+api = sys.argv[1]
+auth = {"Authorization": "Basic " + base64.b64encode(b"ci:ci").decode()}
+creds = json.load(urllib.request.urlopen(urllib.request.Request(api + "/credentials/?name=Storage%20Toolkit%20%7C%20VSP%20One%20B28%20810045", headers=auth)))["results"]
+assert len(creds) == 1, creds
+c = creds[0]
+assert c["inputs"] == {"address": "192.0.2.60", "serial": "810045", "username": "svc-toolkit", "password": "$encrypted$", "validate_cert": False}, c["inputs"]
+assert isinstance(c["credential_type"], int) and c["organization"] == 1
+print("PASS  onboard stored the credential with the array's serial")
+PYEOF
+expect "onboard refuses a duplicate array"  "already has the credential"  arrays_onboard.yml "${ARR[@]}" -e arr_run_mode=Apply
+expect "onboard updates on request"         'APPLY: update Storage Toolkit | VSP One B28 810045' \
+  arrays_onboard.yml "${ARR[@]}" -e arr_run_mode=Apply -e "arr_on_existing='Update if it exists'"
+expect "onboard refuses a taken name"       "is already named" arrays_onboard.yml --skip-tags array_check -e awx_job_id=500 \
+  -e arr_address=192.0.2.61 -e arr_username=u -e arr_password=p -e "arr_credential_name='Storage Toolkit | VSP One B28 810045'" \
+  -e '{"arr_identity": {"serial": "810046", "model": "VSP One B28", "microcode": "x"}}' -e arr_run_mode=Apply
+expect "onboard needs a password"           "Array address, username and password are required" \
+  arrays_onboard.yml --skip-tags array_check -e awx_job_id=500 -e arr_address=192.0.2.62 -e arr_username=u
+out="$(ansible-playbook -v arrays_onboard.yml "${ARR[@]}" -e arr_run_mode=Apply -e "arr_on_existing='Update if it exists'" 2>&1 || true)"
+grep -q "APPLY: update" <<<"$out" || { echo "FAIL  leak check run did not reach the API"; exit 1; }
+if grep -q "Secret-123" <<<"$out"; then echo "FAIL  password leaked into job output"; exit 1; fi
+echo "PASS  password never appears in job output"
 
 # ---------- Servers ----------
 CSV="$ROOT/docs/examples/servers_vsp360.csv"

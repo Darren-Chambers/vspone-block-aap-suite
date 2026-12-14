@@ -1,0 +1,73 @@
+---
+# Job template: Storage Toolkit | Arrays | Onboard
+# Survey:       surveys/arrays_onboard.json (the password question is of type Password, stored encrypted)
+# Credentials:  Red Hat Ansible Automation Platform (needs to create credentials in the organization)
+#
+# Logs in to the array, reads its model, serial and microcode, then creates (or updates)
+# a "Storage Toolkit | Array Primary/Secondary" credential holding the login. Nothing is
+# stored if the login fails. Dry run by default.
+
+- name: Storage Toolkit | Arrays | Onboard
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/aap_api.yml
+  vars:
+    arr_validate: "{{ (arr_validate_cert | default('No')) == 'Yes' }}"
+
+  tasks:
+    - name: Check the survey answers
+      ansible.builtin.assert:
+        that:
+          - arr_address | default('') | trim | length > 0
+          - arr_username | default('') | trim | length > 0
+          - arr_password | default('') | length > 0
+        fail_msg: Array address, username and password are required.
+        quiet: true
+
+    - name: Read the array's identity
+      tags: [array_check]
+      block:
+        - name: Write the CA certificate for the connection test
+          ansible.builtin.tempfile:
+            suffix: .pem
+          register: arr_ca_file
+          when: arr_ca_cert | default('') | trim | length > 0
+
+        - name: Save CA certificate
+          ansible.builtin.copy:
+            content: "{{ arr_ca_cert }}"
+            dest: "{{ arr_ca_file.path }}"
+            mode: "0600"
+          when: arr_ca_cert | default('') | trim | length > 0
+
+        - name: Connect to the array
+          hitachivantara.vspone_block.vsp.hv_storagesystem_facts:
+            connection_info: >-
+              {{ {'address': arr_address | trim, 'username': arr_username | trim, 'password': arr_password,
+                  'validate_cert': arr_validate | bool, 'suppress_validate_cert_warning': not (arr_validate | bool)}
+                 | combine({'ca_cert': arr_ca_file.path} if (arr_ca_cert | default('') | trim | length > 0) else {}) }}
+          register: arr_facts_result
+
+        - name: Keep the array identity
+          ansible.builtin.set_fact:
+            arr_identity:
+              serial: "{{ arr_facts_result.ansible_facts.storage_system.serial_number | string }}"
+              model: "{{ arr_facts_result.ansible_facts.storage_system.model }}"
+              microcode: "{{ arr_facts_result.ansible_facts.storage_system.microcode_version }}"
+
+    - name: Create or update the array credential
+      ansible.builtin.include_role:
+        name: vsp_array_onboard
+      vars:
+        vsp_array_onboard_identity: "{{ arr_identity }}"
+        vsp_array_onboard_address: "{{ arr_address | trim }}"
+        vsp_array_onboard_username: "{{ arr_username | trim }}"
+        vsp_array_onboard_password: "{{ arr_password }}"
+        vsp_array_onboard_validate_cert: "{{ arr_validate | bool }}"
+        vsp_array_onboard_ca_cert: "{{ arr_ca_cert | default('') | trim }}"
+        vsp_array_onboard_name: "{{ arr_credential_name | default('') | trim }}"
+        vsp_array_onboard_role: "{{ arr_role | default('Primary') }}"
+        vsp_array_onboard_on_existing: "{{ 'update' if (arr_on_existing | default('')) is search('Update') else 'fail' }}"
+        vsp_array_onboard_apply: "{{ (arr_run_mode | default('Dry run')) == 'Apply' }}"

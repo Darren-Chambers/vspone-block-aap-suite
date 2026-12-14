@@ -1,0 +1,92 @@
+{
+  "name": "Storage Toolkit | Arrays | Onboard",
+  "description": "Connects to an array, reads its model and serial, and stores an array credential in AAP.",
+  "spec": [
+    {
+      "question_name": "Array address",
+      "question_description": "Management IP address or FQDN of the storage system (REST API endpoint).",
+      "variable": "arr_address",
+      "type": "text",
+      "required": true,
+      "min": 1,
+      "max": 253,
+      "default": ""
+    },
+    {
+      "question_name": "Username",
+      "question_description": "Array user for the toolkit, ideally a dedicated service account.",
+      "variable": "arr_username",
+      "type": "text",
+      "required": true,
+      "min": 1,
+      "max": 128,
+      "default": ""
+    },
+    {
+      "question_name": "Password",
+      "question_description": "Stored encrypted in the AAP credential; never shown in job output.",
+      "variable": "arr_password",
+      "type": "password",
+      "required": true,
+      "min": 1,
+      "max": 256,
+      "default": ""
+    },
+    {
+      "question_name": "Validate TLS certificate",
+      "question_description": "Choose No only for lab arrays with self-signed certificates.",
+      "variable": "arr_validate_cert",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["No", "Yes"],
+      "default": "No"
+    },
+    {
+      "question_name": "CA certificate (PEM, optional)",
+      "question_description": "Paste the CA chain that signed the array certificate. Used only when validating the certificate.",
+      "variable": "arr_ca_cert",
+      "type": "textarea",
+      "required": false,
+      "min": 0,
+      "max": 16384,
+      "default": ""
+    },
+    {
+      "question_name": "Credential name (optional)",
+      "question_description": "Leave empty for 'Storage Toolkit | <model> <serial>', e.g. Storage Toolkit | VSP One B28 810045.",
+      "variable": "arr_credential_name",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 128,
+      "default": ""
+    },
+    {
+      "question_name": "Credential role",
+      "question_description": "Primary for normal use. Secondary only for an array used as the target in replication templates.",
+      "variable": "arr_role",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Primary", "Secondary"],
+      "default": "Primary"
+    },
+    {
+      "question_name": "If a credential for this array already exists",
+      "question_description": "Update replaces its address, username, password and TLS settings.",
+      "variable": "arr_on_existing",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Fail if it exists", "Update if it exists"],
+      "default": "Fail if it exists"
+    },
+    {
+      "question_name": "Run mode",
+      "question_description": "Dry run checks the array login and shows what would be created; it stores nothing.",
+      "variable": "arr_run_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Dry run", "Apply"],
+      "default": "Dry run"
+    }
+  ]
+}

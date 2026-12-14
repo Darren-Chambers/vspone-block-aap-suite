@@ -1,0 +1,16 @@
+---
+# Set by playbooks/arrays_onboard.yml
+vsp_array_onboard_identity: {}       # {serial, model, microcode} read from the array
+vsp_array_onboard_address: ""
+vsp_array_onboard_username: ""
+vsp_array_onboard_password: ""
+vsp_array_onboard_validate_cert: false
+vsp_array_onboard_ca_cert: ""
+vsp_array_onboard_name: ""           # empty = "Storage Toolkit | <model> <serial>"
+vsp_array_onboard_role: Primary      # Primary | Secondary
+vsp_array_onboard_on_existing: fail  # fail | update
+vsp_array_onboard_apply: false       # false = dry run
+
+vsp_array_onboard_type_names:
+  Primary: "Storage Toolkit | Array Primary"
+  Secondary: "Storage Toolkit | Array Secondary"

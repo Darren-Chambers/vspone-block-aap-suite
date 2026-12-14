@@ -48,6 +48,15 @@ def _assoc(kind, parent_id):
     return STATE["assoc"].setdefault((kind, parent_id), set())
 
 
+def _masked(kind, obj):
+    """Like AAP, never return secret credential inputs: they come back as $encrypted$."""
+    if kind != "credentials" or not obj.get("inputs"):
+        return obj
+    ctype = STATE["credential_types"].get(obj.get("credential_type"), {})
+    secret = {f["id"] for f in (ctype.get("inputs") or {}).get("fields", []) if f.get("secret")} | {"password"}
+    return dict(obj, inputs={k: ("$encrypted$" if k in secret else v) for k, v in obj["inputs"].items()})
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep test output quiet
         pass
@@ -82,14 +91,14 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/(\w+)/", path or "")
         if match and match.group(1) in COLLECTIONS:
             items = sorted(STATE[match.group(1)].values(), key=lambda x: x["id"])
-            for key in ("name", "organization"):
-                if key in query:
-                    items = [i for i in items if str(i.get(key)) == query[key][0]]
-            return self._send(200, self._page(items, query))
+            for key, values in query.items():
+                if key not in ("page", "page_size"):
+                    items = [i for i in items if str(i.get(key)) == values[0]]
+            return self._send(200, self._page([_masked(match.group(1), i) for i in items], query))
         match = re.fullmatch(r"/(\w+)/(\d+)/", path or "")
         if match and match.group(1) in COLLECTIONS:
             obj = STATE[match.group(1)].get(int(match.group(2)))
-            return self._send(200, obj) if obj else self._send(404, {"detail": "Not found."})
+            return self._send(200, _masked(match.group(1), obj)) if obj else self._send(404, {"detail": "Not found."})
         match = re.fullmatch(r"/inventories/(\d+)/(hosts|groups)/", path or "")
         if match:
             inv, kind = int(match.group(1)), match.group(2)
@@ -136,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
             obj = dict(DEFAULTS.get(kind, {}), **body)
             obj["id"] = _new_id()
             STATE[kind][obj["id"]] = obj
-            return self._send(201, obj)
+            return self._send(201, _masked(kind, obj))
         match = re.fullmatch(r"/(groups|job_templates)/(\d+)/(hosts|children|credentials|labels)/", path or "")
         if match:
             store = _assoc((match.group(1), match.group(3)), int(match.group(2)))
@@ -168,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
                 any(c.get("credential_type") == oid for c in STATE["credentials"].values()):
             return self._send(400, {"inputs": ["Modifications to inputs are not allowed for credential types that are in use."]})
         STATE[kind][oid].update(body)
-        return self._send(200, STATE[kind][oid])
+        return self._send(200, _masked(kind, STATE[kind][oid]))
 
 
 if __name__ == "__main__":
