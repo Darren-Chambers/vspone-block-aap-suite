@@ -155,3 +155,8 @@ def test_plan_rejects_port_switched_to_nvme_since_refresh():
     assert any("CL1-A is no longer an FC SCSI target" in e for e in plan["errors"])
     ok = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], PORTS)
     assert ok["errors"] == []
+
+
+@pytest.mark.parametrize("text,want", [("19:95", 0x1995), ("00:19:95", 0x1995), ("0x1995", 0x1995), ("6549", 6549), ("", None)])
+def test_parse_ldev_id_forms(text, want):
+    assert vv.parse_ldev_id(text) == want

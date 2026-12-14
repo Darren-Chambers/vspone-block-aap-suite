@@ -49,20 +49,22 @@ def ldev_hex(ldev_id):
 
 
 def parse_ldev_id(value):
-    """Accept 4660, '0x1234' or '00:12:34'. Returns int or None for empty; raises ValueError."""
+    """Accept 4660, '0x1234', '12:34' (CU:LDEV) or '00:12:34' (LDKC:CU:LDEV). Returns int or None for empty."""
     text = str(value if value is not None else "").strip()
     if not text:
         return None
     if ":" in text:
         parts = text.split(":")
+        if len(parts) == 2:
+            parts = ["0"] + parts
         if len(parts) != 3 or not all(re.fullmatch(r"[0-9A-Fa-f]{1,2}", p) for p in parts):
-            raise ValueError("invalid LDEV ID %r" % text)
+            raise ValueError("invalid LDEV ID %r: use 4660, 0x1234, 12:34 or 00:12:34" % text)
         return (int(parts[0], 16) << 16) + (int(parts[1], 16) << 8) + int(parts[2], 16)
     if text.lower().startswith("0x"):
         return int(text, 16)
     if text.isdigit():
         return int(text)
-    raise ValueError("invalid LDEV ID %r" % text)
+    raise ValueError("invalid LDEV ID %r: use 4660, 0x1234, 12:34 or 00:12:34" % text)
 
 
 def _tib(mb):
@@ -153,7 +155,7 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
         choice("ALUA", "vol_alua", ["No", "Yes"], "No", "Enable ALUA on the new volumes."),
         {"question_name": "Volume ID range start (optional)", "variable": "vol_ldev_start", "type": "text",
          "required": False, "min": 0, "max": 16, "default": "",
-         "question_description": "Empty = first free IDs. Decimal, 0x hex or 00:01:2C form."},
+         "question_description": "Empty = first free IDs. Decimal, 0x hex, 01:2C or 00:01:2C."},
         {"question_name": "Volume ID range end (optional)", "variable": "vol_ldev_end", "type": "text",
          "required": False, "min": 0, "max": 16, "default": "", "question_description": ""},
         {"question_name": "Ports", "variable": "vol_ports", "type": "multiselect", "required": True,
