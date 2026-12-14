@@ -1,0 +1,3 @@
+---
+# Page size for list calls (AAP's maximum is 200).
+aap_api_page_size: 200

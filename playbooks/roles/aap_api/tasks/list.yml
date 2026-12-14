@@ -1,0 +1,23 @@
+---
+# Read every page of an AAP API list.
+# Input:  aap_api_list_path (path, may include a query string)
+# Output: aap_api_items
+
+- name: Read first page
+  ansible.builtin.include_tasks: call.yml
+  vars:
+    aap_api_call:
+      path: >-
+        {{ aap_api_list_path }}{{ '&' if '?' in aap_api_list_path else '?' }}page_size={{ aap_api_page_size }}&page=1
+
+- name: Keep first page
+  ansible.builtin.set_fact:
+    aap_api_items: "{{ aap_api_response.results | default([]) }}"
+    aap_api_pages: >-
+      {{ ((aap_api_response.count | default(0) | int) / (aap_api_page_size | int)) | round(0, 'ceil') | int }}
+
+- name: Read remaining pages
+  ansible.builtin.include_tasks: page.yml
+  loop: "{{ range(2, (aap_api_pages | int) + 1) | list }}"
+  loop_control:
+    loop_var: aap_api_page

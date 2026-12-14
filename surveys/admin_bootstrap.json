@@ -1,0 +1,15 @@
+{
+  "name": "Storage Toolkit | Admin | Bootstrap",
+  "description": "Creates or updates the Storage Toolkit objects in AAP. Run after each update of the project.",
+  "spec": [
+    {
+      "question_name": "Run mode",
+      "question_description": "Dry run lists what would be created or changed and changes nothing.",
+      "variable": "bootstrap_run_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": ["Dry run", "Apply"],
+      "default": "Dry run"
+    }
+  ]
+}

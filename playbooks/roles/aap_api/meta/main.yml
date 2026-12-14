@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: aap_api
+  namespace: vspone_block_aap_suite
+  author: Hitachi Vantara
+  description: Calls the AAP controller REST API with the credential attached to the job
+  license: Apache-2.0
+  min_ansible_version: "2.16"
+  platforms:
+    - name: EL
+      versions:
+        - all
+dependencies: []

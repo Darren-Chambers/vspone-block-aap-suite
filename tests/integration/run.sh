@@ -36,6 +36,45 @@ expect() {  # $1 description, $2 expected text, rest: ansible-playbook args
   fi
 }
 
+# ---------- Bootstrap ----------
+CLI=(-e "bootstrap_project='Storage Toolkit'" -e "bootstrap_aap_credential='Storage Toolkit | AAP access'")
+API="$CONTROLLER_HOST/api/controller/v2"
+expect "bootstrap dry run plans everything" "create job template Storage Toolkit | Servers | Register" admin_bootstrap.yml "${CLI[@]}"
+expect "bootstrap apply (command line)"     "APPLY: 7 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
+expect "bootstrap in AAP is idempotent"     "0 to create or update, 7 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+
+python3 - "$API" <<'PYEOF'
+import json, sys, urllib.request, base64
+api = sys.argv[1]
+auth = {"Authorization": "Basic " + base64.b64encode(b"ci:ci").decode()}
+def get(path):
+    return json.load(urllib.request.urlopen(urllib.request.Request(api + path, headers=auth)))
+jts = {j["name"]: j for j in get("/job_templates/?page_size=50")["results"]}
+reg = jts["Storage Toolkit | Servers | Register"]
+assert reg["survey_enabled"] and reg["inventory"] == 1 and reg["project"] == 10, reg
+assert len(get("/job_templates/%d/survey_spec/" % reg["id"])["spec"]) == 12
+assert [c["id"] for c in get("/job_templates/%d/credentials/" % reg["id"])["results"]] == [20]
+assert len(get("/job_templates/%d/labels/" % reg["id"])["results"]) == 1
+val = jts["Storage Toolkit | Admin | Validate Array Credentials"]
+assert val["ask_credential_on_launch"] and not val["survey_enabled"]
+assert get("/job_templates/%d/credentials/" % val["id"])["count"] == 0
+print("PASS  bootstrap created templates, surveys, credentials and labels")
+PYEOF
+
+REG_ID=$(python3 -c "import json,urllib.request,base64,sys;h={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode()};r=json.load(urllib.request.urlopen(urllib.request.Request('$API/job_templates/?name=Storage%20Toolkit%20%7C%20Servers%20%7C%20Register',headers=h)));print(r['results'][0]['id'])")
+python3 -c "import urllib.request,base64,json;urllib.request.urlopen(urllib.request.Request('$API/job_templates/$REG_ID/',data=json.dumps({'description':'edited by hand','playbook':'wrong.yml'}).encode(),method='PATCH',headers={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode(),'Content-Type':'application/json'}))"
+expect "bootstrap repairs drift"            "update job template Storage Toolkit | Servers | Register (description, playbook)" \
+  admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+
+# A credential type that is in use cannot have its inputs changed: expect a warning, not a failure.
+CT_ID=$(python3 -c "import json,urllib.request,base64;h={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode()};r=json.load(urllib.request.urlopen(urllib.request.Request('$API/credential_types/?name=Storage%20Toolkit%20%7C%20Array%20Primary',headers=h)));print(r['results'][0]['id'])")
+python3 -c "import urllib.request,base64,json;urllib.request.urlopen(urllib.request.Request('$API/credentials/',data=json.dumps({'name':'array1','credential_type':$CT_ID,'organization':1}).encode(),method='POST',headers={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode(),'Content-Type':'application/json'}))"
+cp -r "$ROOT" "$WORK/repo"
+sed -i 's/label: Array address/label: Array management address/' "$WORK/repo/credential_types/vsp_one_block_primary.inputs.yml"
+expect "in-use credential type only warns"  "WARNING credential type Storage Toolkit | Array Primary differs (inputs)" \
+  admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply -e toolkit_bootstrap_root="$WORK/repo"
+
+# ---------- Servers ----------
 CSV="$ROOT/docs/examples/servers_vsp360.csv"
 EXT="$ROOT/docs/examples/servers_extended.csv"
 

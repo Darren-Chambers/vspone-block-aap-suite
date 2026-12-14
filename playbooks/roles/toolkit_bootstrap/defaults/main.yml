@@ -1,0 +1,14 @@
+---
+# Repository root (the project directory inside AAP).
+toolkit_bootstrap_root: "{{ playbook_dir }}/.."
+toolkit_bootstrap_config: "{{ toolkit_bootstrap_root }}/config/aap_objects.yml"
+
+toolkit_bootstrap_apply: false  # false = dry run
+
+# Inside AAP these are found from the bootstrap job itself. On the command line,
+# give the project and AAP credential names (both must already exist in AAP).
+toolkit_bootstrap_project: ""
+toolkit_bootstrap_aap_credential: ""
+# Optional: pin job templates to an execution environment by name.
+# Empty = templates inherit the project's default execution environment.
+toolkit_bootstrap_execution_environment: ""

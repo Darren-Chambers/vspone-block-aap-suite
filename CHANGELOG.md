@@ -5,6 +5,8 @@ All notable changes to this project are recorded here. Versions follow [Semantic
 ## [0.1.0] - Unreleased
 
 ### Added
+- `Storage Toolkit | Admin | Bootstrap`: creates and updates credential types, the server inventory, job templates, surveys and labels from `config/aap_objects.yml`; finds its project and AAP credential from its own job; dry run by default.
+- Shared `aap_api` role for AAP REST API calls.
 - Custom credential types `Storage Toolkit | Array Primary` and `Storage Toolkit | Array Secondary`.
 - `Storage Toolkit | Admin | Validate Array Credentials`: read-only serial check of each attached array.
 - Server inventory model (`Storage Toolkit | Servers`), schema version 1: FC, iSCSI and FC-NVMe identifiers on one server, protocol groups, server groups.

@@ -1,72 +1,93 @@
-# Setting up the suite in AAP
+# Setting up the Storage Toolkit in AAP
 
-All objects are created in the AAP GUI. Names follow `Storage Toolkit | <Area> | <Action>`; add the label **`vspone-block-aap-suite`** to every job template so you can filter on it.
+You create **three things by hand**; the bootstrap creates everything else (credential types, the server inventory, every job template with its survey, and labels) and keeps them up to date after each release.
 
-## 1. Execution environment
+## 1. Project
 
-The suite needs an EE containing `hitachivantara.vspone_block` 4.9.2.
+**Automation Execution → Projects → Create project**
+- Name: anything you like, for example `Storage Toolkit`
+- Execution environment: one that contains `hitachivantara.vspone_block` 4.x (see [Execution environment](#execution-environment) if you need to build one)
+- Source control type: Git; URL: this repository; branch: `main`
+- Options: tick **Clean** and **Update revision on launch**
+
+## 2. AAP API credential
+
+**Automation Execution → Infrastructure → Credentials → Create credential**
+- Name: `Storage Toolkit | AAP access`
+- Credential type: `Red Hat Ansible Automation Platform`
+- Host: your AAP URL, for example `https://aap.example.com`
+- Username and password (or token) of an AAP **system administrator**: creating credential types needs that role. See [Least privilege](#least-privilege) to restrict the server templates afterwards.
+- Tick *Verify SSL* unless AAP uses a self-signed certificate.
+
+## 3. Bootstrap template
+
+**Automation Execution → Templates → Create template → Create job template**
+- Name: `Storage Toolkit | Admin | Bootstrap`
+- Inventory: any (for example `Demo Inventory`); the job runs on localhost
+- Project: the project from step 1
+- Playbook: `playbooks/admin_bootstrap.yml`
+- Credentials: `Storage Toolkit | AAP access`
+- Extra variables: `bootstrap_run_mode: Apply`
+
+Save and **Launch**. The job reports each object as `create`, `update` or `unchanged`. The bootstrap takes over this template too: from now on it has a survey with *Dry run* / *Apply* (Dry run is the default), and its extra variables can be cleared.
+
+Run the bootstrap again after every project update to pick up new templates and survey changes. It only touches objects listed in `config/aap_objects.yml`, matched by name, and never deletes anything.
+
+### Alternative: from the command line
+
+Creates the bootstrap template as well, so only steps 1 and 2 are manual:
+
+```bash
+git clone https://github.com/Darren-Chambers/vspone-block-aap-suite.git
+cd vspone-block-aap-suite
+CONTROLLER_HOST=https://aap.example.com CONTROLLER_USERNAME=admin CONTROLLER_PASSWORD='…' \
+  ansible-playbook playbooks/admin_bootstrap.yml \
+  -e "bootstrap_project='Storage Toolkit'" \
+  -e "bootstrap_aap_credential='Storage Toolkit | AAP access'" \
+  -e bootstrap_run_mode=Apply
+```
+
+Add `CONTROLLER_VERIFY_SSL=false` for a self-signed certificate, and `-e aap_api_prefix=/api/v2` for AAP 2.4.
+
+## 4. Array credentials
+
+The credential type now exists. For each array: **Credentials → Create credential**
+- Name: for example `Storage Toolkit | DC1-5600-40123`
+- Credential type: `Storage Toolkit | Array Primary`
+- Address, serial, username, password; optionally tick *Validate TLS certificate* and paste the CA chain.
+
+Create a `Storage Toolkit | Array Secondary` credential only for arrays used as the secondary in replication templates.
+
+## 5. First run
+
+1. `Storage Toolkit | Admin | Validate Array Credentials`: pick an array credential at launch; the job confirms its serial and prints model and microcode.
+2. `Storage Toolkit | Servers | Import`: paste a VSP360 server export, **Dry run** first, then **Apply**.
+3. Look at the `Storage Toolkit | Servers` inventory → Hosts and Groups.
+
+## What the bootstrap manages
+
+| Object | Name |
+|---|---|
+| Credential types | `Storage Toolkit \| Array Primary`, `Storage Toolkit \| Array Secondary` |
+| Inventory | `Storage Toolkit \| Servers` (do not add inventory sources to it) |
+| Job templates | everything in `config/aap_objects.yml`, each with its survey and the label `vspone-block-aap-suite` |
+
+If a credential type has changed in a release but credentials of that type already exist, AAP refuses the update; the bootstrap reports a warning instead of failing, and the change can be made in the GUI.
+
+## Least privilege
+
+The server templates only need the **Admin** role on the `Storage Toolkit | Servers` inventory. After bootstrapping, you can create a second `Red Hat Ansible Automation Platform` credential for a restricted user and swap it onto the Register and Import templates. The bootstrap keeps whichever AAP credential a template already has.
+
+## Execution environment
+
+If no existing EE contains the collection, build one from `execution-environment/`:
 
 ```bash
 podman login registry.redhat.io
 pip install ansible-builder
 cd execution-environment
-ansible-builder build -t <your-registry>/vsp-aap-suite-ee:0.1.0
-podman push <your-registry>/vsp-aap-suite-ee:0.1.0
+ansible-builder build -t registry.example.com/storage-toolkit-ee:0.1.0
+podman push registry.example.com/storage-toolkit-ee:0.1.0
 ```
 
-In AAP: **Automation Execution → Infrastructure → Execution Environments → Create**
-- Name: `Storage Toolkit | vspone-block-aap-suite`
-- Image: the image you pushed
-
-## 2. Project
-
-**Automation Execution → Projects → Create**
-- Name: `Storage Toolkit | vspone-block-aap-suite`
-- Execution environment: `Storage Toolkit | vspone-block-aap-suite`
-- Source control type: Git, URL: this repository, branch `main`
-
-## 3. Credential types (once per AAP)
-
-**Automation Execution → Infrastructure → Credential Types → Create**, twice:
-
-| Name | Input configuration | Injector configuration |
-|---|---|---|
-| `Storage Toolkit \| Array Primary` | `credential_types/vsp_one_block_primary.inputs.yml` | `credential_types/vsp_one_block_primary.injectors.yml` |
-| `Storage Toolkit \| Array Secondary` | `credential_types/vsp_one_block_secondary.inputs.yml` | `credential_types/vsp_one_block_secondary.injectors.yml` |
-
-## 4. Credentials
-
-- **One `Storage Toolkit | Array Primary` credential per array**, named after the array (for example `Storage Toolkit | 5600-DC1`). Fill in address, serial, username, password, and optionally a CA certificate.
-- **One `Red Hat Ansible Automation Platform` credential** for the server templates, named `Storage Toolkit | AAP access`:
-  - Host: your AAP URL (for example `https://aap.example.com`)
-  - A dedicated user (for example `svc-vsp-suite`) with only the **Admin** role on the `Storage Toolkit | Servers` inventory. A token can be used instead of a password.
-  - Tick *Verify SSL* unless it is a lab with a self-signed certificate.
-
-## 5. Server inventory
-
-**Automation Execution → Infrastructure → Inventories → Create inventory**
-- Name: `Storage Toolkit | Servers` (exactly; or set `vsp_server_inventory_id` as an extra variable on the templates)
-- Do **not** add an inventory source. The templates write hosts and groups through the API, and a source sync would overwrite them.
-
-## 6. Job templates
-
-For each row: **Templates → Create job template**, then **Survey → Create** and add the questions from the survey file (field names, types and choices are listed there), then enable the survey.
-
-| Name | Playbook | Inventory | Credentials | Survey |
-|---|---|---|---|---|
-| `Storage Toolkit \| Admin \| Validate Array Credentials` | `playbooks/admin_validate_credentials.yml` | `Storage Toolkit \| Servers` | one `Storage Toolkit \| Array Primary` (+ optional `Secondary`); tick *Prompt on launch* to pick the array at launch | none |
-| `Storage Toolkit \| Servers \| Register` | `playbooks/servers_register.yml` | `Storage Toolkit \| Servers` | `Storage Toolkit \| AAP access` | `surveys/servers_register.json` |
-| `Storage Toolkit \| Servers \| Import` | `playbooks/servers_import.yml` | `Storage Toolkit \| Servers` | `Storage Toolkit \| AAP access` | `surveys/servers_import.json` |
-
-Optionally, load a survey through the API instead of typing it:
-
-```bash
-curl -u <user> -H 'Content-Type: application/json' -X POST \
-  https://<aap>/api/controller/v2/job_templates/<id>/survey_spec/ -d @surveys/servers_register.json
-```
-
-## 7. First run
-
-1. Run `Storage Toolkit | Admin | Validate Array Credentials` and check the serial and model it reports.
-2. Run `Storage Toolkit | Servers | Import` with your VSP360 server export pasted in, **Dry run** first, then **Apply**.
-3. Look at `Storage Toolkit | Servers` → Hosts and Groups.
+Add it in AAP under **Infrastructure → Execution Environments** and select it on the project.

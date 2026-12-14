@@ -1,11 +1,15 @@
 # Copyright 2026 Hitachi Vantara
 # SPDX-License-Identifier: Apache-2.0
-"""Minimal in-memory mock of the AAP controller API endpoints used by the
-server inventory role. For local/CI testing only.
+"""Minimal in-memory mock of the AAP controller API endpoints the suite uses.
+For local/CI testing only.
 
 Usage: python3 tests/integration/mock_aap.py [port]   (default 8765)
-Then run a playbook with CONTROLLER_HOST=http://127.0.0.1:8765 and any
+Then run a playbook with CONTROLLER_HOST=http://127.0.0.1:<port> and any
 CONTROLLER_USERNAME / CONTROLLER_PASSWORD.
+
+Seeded objects: organization 1; project 10 "Storage Toolkit"; AAP credential 20
+"Storage Toolkit | AAP access"; job 500 (a bootstrap run with project 10 and
+credential 20); inventory 1 "Storage Toolkit | Servers".
 """
 
 import json
@@ -15,19 +19,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 PREFIX = "/api/controller/v2"
-STATE = {
-    "inventories": {1: {"id": 1, "name": "Storage Toolkit | Servers"}},
-    "hosts": {},
-    "groups": {},
-    "group_hosts": {},     # group id -> set(host id)
-    "group_children": {},  # group id -> set(group id)
-    "next": 100,
+COLLECTIONS = ("inventories", "hosts", "groups", "projects", "credentials", "credential_types",
+               "execution_environments", "labels", "job_templates", "jobs")
+STATE = {name: {} for name in COLLECTIONS}
+STATE.update({"assoc": {}, "surveys": {}, "next": 1000})
+STATE["projects"][10] = {"id": 10, "name": "Storage Toolkit", "organization": 1}
+STATE["credentials"][20] = {"id": 20, "name": "Storage Toolkit | AAP access", "kind": "controller", "organization": 1}
+STATE["inventories"][1] = {"id": 1, "name": "Storage Toolkit | Servers", "organization": 1, "description": ""}
+STATE["jobs"][500] = {"id": 500, "project": 10, "summary_fields": {"credentials": [
+    {"id": 20, "name": "Storage Toolkit | AAP access", "kind": "controller"}]}}
+
+UNIQUE_IN = {"hosts": "inventory", "groups": "inventory", "inventories": "organization", "labels": "organization"}
+DEFAULTS = {
+    "hosts": {"description": "", "variables": ""},
+    "groups": {"description": "", "variables": ""},
+    "job_templates": {"description": "", "survey_enabled": False, "ask_credential_on_launch": False,
+                      "execution_environment": None},
+    "credential_types": {"description": ""},
 }
 
 
 def _new_id():
     STATE["next"] += 1
     return STATE["next"]
+
+
+def _assoc(kind, parent_id):
+    return STATE["assoc"].setdefault((kind, parent_id), set())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -52,69 +70,94 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(length) or b"{}")
 
-    def _auth_ok(self):
-        return bool(self.headers.get("Authorization"))
+    def _route(self):
+        url = urlparse(self.path)
+        path = url.path[len(PREFIX):] if url.path.startswith(PREFIX) else None
+        return path, parse_qs(url.query)
 
     def do_GET(self):
-        if not self._auth_ok():
+        if not self.headers.get("Authorization"):
             return self._send(401, {"detail": "Authentication credentials were not provided."})
-        url = urlparse(self.path)
-        query = parse_qs(url.query)
-        path = url.path[len(PREFIX):] if url.path.startswith(PREFIX) else None
-        if path == "/inventories/":
-            name = query.get("name", [None])[0]
-            items = [i for i in STATE["inventories"].values() if name is None or i["name"] == name]
+        path, query = self._route()
+        match = re.fullmatch(r"/(\w+)/", path or "")
+        if match and match.group(1) in COLLECTIONS:
+            items = sorted(STATE[match.group(1)].values(), key=lambda x: x["id"])
+            for key in ("name", "organization"):
+                if key in query:
+                    items = [i for i in items if str(i.get(key)) == query[key][0]]
             return self._send(200, self._page(items, query))
+        match = re.fullmatch(r"/(\w+)/(\d+)/", path or "")
+        if match and match.group(1) in COLLECTIONS:
+            obj = STATE[match.group(1)].get(int(match.group(2)))
+            return self._send(200, obj) if obj else self._send(404, {"detail": "Not found."})
         match = re.fullmatch(r"/inventories/(\d+)/(hosts|groups)/", path or "")
         if match:
             inv, kind = int(match.group(1)), match.group(2)
             items = sorted((x for x in STATE[kind].values() if x["inventory"] == inv), key=lambda x: x["id"])
             return self._send(200, self._page(items, query))
-        match = re.fullmatch(r"/groups/(\d+)/(hosts|children)/", path or "")
+        match = re.fullmatch(r"/(groups|job_templates)/(\d+)/(hosts|children|credentials|labels)/", path or "")
         if match:
-            gid, kind = int(match.group(1)), match.group(2)
-            if kind == "hosts":
-                items = [STATE["hosts"][i] for i in sorted(STATE["group_hosts"].get(gid, set()))]
-            else:
-                items = [STATE["groups"][i] for i in sorted(STATE["group_children"].get(gid, set()))]
+            parent, pid, kind = match.group(1), int(match.group(2)), match.group(3)
+            store = {"children": "groups"}.get(kind, kind)
+            items = [STATE[store][i] for i in sorted(_assoc((parent, kind), pid))]
             return self._send(200, self._page(items, query))
+        match = re.fullmatch(r"/job_templates/(\d+)/survey_spec/", path or "")
+        if match:
+            return self._send(200, STATE["surveys"].get(int(match.group(1)), {}))
         return self._send(404, {"detail": "Not found."})
 
     def do_POST(self):
-        if not self._auth_ok():
+        if not self.headers.get("Authorization"):
             return self._send(401, {"detail": "no auth"})
-        path = urlparse(self.path).path[len(PREFIX):]
+        path, _query = self._route()
         body = self._body()
-        if path in ("/groups/", "/hosts/"):
-            kind = path.strip("/")
-            if any(x["name"] == body["name"] and x["inventory"] == body["inventory"] for x in STATE[kind].values()):
-                return self._send(400, {"__all__": ["%s with this Name and Inventory already exists." % kind]})
-            other = "hosts" if kind == "groups" else "groups"
-            if any(x["name"] == body["name"] and x["inventory"] == body["inventory"] for x in STATE[other].values()):
-                return self._send(400, {"name": ["A %s with that name already exists." % other[:-1]]})
-            obj = dict(body, id=_new_id())
-            obj.setdefault("description", "")
-            obj.setdefault("variables", "")
+        match = re.fullmatch(r"/(\w+)/", path or "")
+        if match and match.group(1) in COLLECTIONS:
+            kind = match.group(1)
+            scope = UNIQUE_IN.get(kind)
+            if any(x["name"] == body.get("name") and (scope is None or x.get(scope) == body.get(scope))
+                   for x in STATE[kind].values()):
+                return self._send(400, {"__all__": ["%s with this name already exists." % kind]})
+            if kind in ("hosts", "groups"):
+                other = "groups" if kind == "hosts" else "hosts"
+                if any(x["name"] == body["name"] and x["inventory"] == body["inventory"] for x in STATE[other].values()):
+                    return self._send(400, {"name": ["A %s with that name already exists." % other[:-1]]})
+            if kind == "job_templates":
+                if not body.get("inventory") or body.get("project") not in STATE["projects"]:
+                    return self._send(400, {"inventory": ["required"], "project": ["required"]})
+            obj = dict(DEFAULTS.get(kind, {}), **body)
+            obj["id"] = _new_id()
             STATE[kind][obj["id"]] = obj
             return self._send(201, obj)
-        match = re.fullmatch(r"/groups/(\d+)/(hosts|children)/", path)
+        match = re.fullmatch(r"/(groups|job_templates)/(\d+)/(hosts|children|credentials|labels)/", path or "")
         if match:
-            gid, kind = int(match.group(1)), match.group(2)
-            store = STATE["group_hosts" if kind == "hosts" else "group_children"].setdefault(gid, set())
+            store = _assoc((match.group(1), match.group(3)), int(match.group(2)))
             if body.get("disassociate"):
                 store.discard(int(body["id"]))
             else:
                 store.add(int(body["id"]))
             return self._send(204)
+        match = re.fullmatch(r"/job_templates/(\d+)/survey_spec/", path or "")
+        if match:
+            spec = body.get("spec")
+            if not isinstance(spec, list) or not all(isinstance(q.get("choices", []), (list, str)) for q in spec):
+                return self._send(400, {"error": "invalid survey spec"})
+            STATE["surveys"][int(match.group(1))] = body
+            return self._send(200, {})
         return self._send(404, {"detail": "Not found."})
 
     def do_PATCH(self):
-        path = urlparse(self.path).path[len(PREFIX):]
-        match = re.fullmatch(r"/hosts/(\d+)/", path)
-        if not match or int(match.group(1)) not in STATE["hosts"]:
+        path, _query = self._route()
+        match = re.fullmatch(r"/(\w+)/(\d+)/", path or "")
+        if not match or match.group(1) not in COLLECTIONS or int(match.group(2)) not in STATE[match.group(1)]:
             return self._send(404, {"detail": "Not found."})
-        STATE["hosts"][int(match.group(1))].update(self._body())
-        return self._send(200, STATE["hosts"][int(match.group(1))])
+        kind, oid = match.group(1), int(match.group(2))
+        body = self._body()
+        if kind == "credential_types" and ("inputs" in body or "injectors" in body) and \
+                any(c.get("credential_type") == oid for c in STATE["credentials"].values()):
+            return self._send(400, {"inputs": ["Modifications to inputs are not allowed for credential types that are in use."]})
+        STATE[kind][oid].update(body)
+        return self._send(200, STATE[kind][oid])
 
 
 if __name__ == "__main__":

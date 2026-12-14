@@ -1,0 +1,46 @@
+---
+# Objects that "Storage Toolkit | Admin | Bootstrap" creates or updates in AAP.
+# Everything is matched by name. Paths are relative to the repository root.
+# Credentials that hold secrets are never created here: users add those in the GUI.
+
+label: vspone-block-aap-suite
+
+credential_types:
+  - name: "Storage Toolkit | Array Primary"
+    description: "Hitachi VSP One Block array, primary role (vspone-block-aap-suite)"
+    inputs: credential_types/vsp_one_block_primary.inputs.yml
+    injectors: credential_types/vsp_one_block_primary.injectors.yml
+  - name: "Storage Toolkit | Array Secondary"
+    description: "Hitachi VSP One Block array, secondary role (vspone-block-aap-suite)"
+    inputs: credential_types/vsp_one_block_secondary.inputs.yml
+    injectors: credential_types/vsp_one_block_secondary.injectors.yml
+
+inventories:
+  - name: "Storage Toolkit | Servers"
+    description: "Servers registered by the Storage Toolkit, one host per server. Do not add inventory sources."
+
+# Every job template uses the inventory "Storage Toolkit | Servers" and the project
+# the bootstrap runs from. aap_credential: attach the AAP API credential.
+job_templates:
+  - name: "Storage Toolkit | Admin | Bootstrap"
+    description: "Creates or updates the Storage Toolkit credential types, inventory and job templates"
+    playbook: playbooks/admin_bootstrap.yml
+    survey: surveys/admin_bootstrap.json
+    aap_credential: true
+
+  - name: "Storage Toolkit | Admin | Validate Array Credentials"
+    description: "Read-only: checks each array credential connects and the serial matches"
+    playbook: playbooks/admin_validate_credentials.yml
+    ask_credential_on_launch: true
+
+  - name: "Storage Toolkit | Servers | Register"
+    description: "Register or update one server (FC, iSCSI, FC-NVMe)"
+    playbook: playbooks/servers_register.yml
+    survey: surveys/servers_register.json
+    aap_credential: true
+
+  - name: "Storage Toolkit | Servers | Import"
+    description: "Bulk-register servers from a pasted VSP360 export (CSV or JSON)"
+    playbook: playbooks/servers_import.yml
+    survey: surveys/servers_import.json
+    aap_credential: true

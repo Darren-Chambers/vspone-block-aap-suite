@@ -1,0 +1,41 @@
+---
+- name: Look up inventory
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: list
+  vars:
+    aap_api_list_path: >-
+      /inventories/?name={{ toolkit_bootstrap_inv.name | urlencode }}&organization={{ toolkit_bootstrap_org_id }}
+
+- name: Keep inventory
+  ansible.builtin.set_fact:
+    toolkit_bootstrap_inv_existing: "{{ aap_api_items[0] if aap_api_items | length > 0 else {} }}"
+    toolkit_bootstrap_inventory_id: "{{ aap_api_items[0].id if aap_api_items | length > 0 else 0 }}"
+
+- name: Create inventory
+  when:
+    - toolkit_bootstrap_apply | bool
+    - toolkit_bootstrap_inv_existing | length == 0
+  block:
+    - name: Create inventory in AAP
+      ansible.builtin.include_role:
+        name: aap_api
+        tasks_from: call
+      vars:
+        aap_api_call:
+          method: POST
+          path: /inventories/
+          body:
+            name: "{{ toolkit_bootstrap_inv.name }}"
+            description: "{{ toolkit_bootstrap_inv.description }}"
+            organization: "{{ toolkit_bootstrap_org_id | int }}"
+
+    - name: Keep new inventory id
+      ansible.builtin.set_fact:
+        toolkit_bootstrap_inventory_id: "{{ aap_api_response.id }}"
+
+- name: Report inventory
+  ansible.builtin.set_fact:
+    toolkit_bootstrap_report: >-
+      {{ toolkit_bootstrap_report + [('create inventory ' if toolkit_bootstrap_inv_existing | length == 0
+                                      else 'unchanged inventory ') ~ toolkit_bootstrap_inv.name] }}

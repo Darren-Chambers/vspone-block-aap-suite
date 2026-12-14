@@ -1,8 +1,10 @@
 ---
 - name: Create missing groups
-  ansible.builtin.include_tasks: api_call.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
   vars:
-    vsp_server_inventory_call:
+    aap_api_call:
       method: POST
       path: /groups/
       body:
@@ -14,18 +16,22 @@
     loop_var: vsp_server_inventory_new_group
 
 - name: Re-read groups
-  ansible.builtin.include_tasks: api_list.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: list
   vars:
-    vsp_server_inventory_list_path: "/inventories/{{ vsp_server_inventory_id }}/groups/"
+    aap_api_list_path: "/inventories/{{ vsp_server_inventory_id }}/groups/"
 
 - name: Keep group ids
   ansible.builtin.set_fact:
-    vsp_server_inventory_group_ids: "{{ vsp_server_inventory_items | items2dict(key_name='name', value_name='id') }}"
+    vsp_server_inventory_group_ids: "{{ aap_api_items | items2dict(key_name='name', value_name='id') }}"
 
 - name: Nest server groups under vsp_server_groups
-  ansible.builtin.include_tasks: api_call.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
   vars:
-    vsp_server_inventory_call:
+    aap_api_call:
       method: POST
       path: "/groups/{{ vsp_server_inventory_group_ids['vsp_server_groups'] }}/children/"
       body:
@@ -35,9 +41,11 @@
     loop_var: vsp_server_inventory_child
 
 - name: Create hosts
-  ansible.builtin.include_tasks: api_call.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
   vars:
-    vsp_server_inventory_call:
+    aap_api_call:
       method: POST
       path: /hosts/
       body:
@@ -52,9 +60,11 @@
     label: "{{ vsp_server_inventory_item.name }}"
 
 - name: Update hosts
-  ansible.builtin.include_tasks: api_call.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
   vars:
-    vsp_server_inventory_call:
+    aap_api_call:
       method: PATCH
       path: "/hosts/{{ vsp_server_inventory_item.host_id }}/"
       body:
@@ -66,18 +76,22 @@
     label: "{{ vsp_server_inventory_item.name }}"
 
 - name: Re-read hosts
-  ansible.builtin.include_tasks: api_list.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: list
   vars:
-    vsp_server_inventory_list_path: "/inventories/{{ vsp_server_inventory_id }}/hosts/"
+    aap_api_list_path: "/inventories/{{ vsp_server_inventory_id }}/hosts/"
 
 - name: Keep host ids
   ansible.builtin.set_fact:
-    vsp_server_inventory_host_ids: "{{ vsp_server_inventory_items | items2dict(key_name='name', value_name='id') }}"
+    vsp_server_inventory_host_ids: "{{ aap_api_items | items2dict(key_name='name', value_name='id') }}"
 
 - name: Add hosts to groups
-  ansible.builtin.include_tasks: api_call.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
   vars:
-    vsp_server_inventory_call:
+    aap_api_call:
       method: POST
       path: "/groups/{{ vsp_server_inventory_group_ids[vsp_server_inventory_pair.1] }}/hosts/"
       body:
@@ -88,9 +102,11 @@
     label: "{{ vsp_server_inventory_pair.0.name }} -> {{ vsp_server_inventory_pair.1 }}"
 
 - name: Remove hosts from groups they no longer belong to
-  ansible.builtin.include_tasks: api_call.yml
+  ansible.builtin.include_role:
+    name: aap_api
+    tasks_from: call
   vars:
-    vsp_server_inventory_call:
+    aap_api_call:
       method: POST
       path: "/groups/{{ vsp_server_inventory_group_ids[vsp_server_inventory_pair.1] }}/hosts/"
       body:

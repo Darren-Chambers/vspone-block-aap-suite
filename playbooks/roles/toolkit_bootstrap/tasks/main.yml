@@ -1,0 +1,55 @@
+---
+- name: Check that an AAP credential is attached
+  ansible.builtin.assert:
+    that:
+      - aap_api_host | trim | length > 0
+      - (aap_api_token | trim | length > 0) or (aap_api_username | trim | length > 0)
+    fail_msg: >-
+      No AAP API credential found. Attach a 'Red Hat Ansible Automation Platform'
+      credential to this job template, or set CONTROLLER_HOST and CONTROLLER_USERNAME /
+      CONTROLLER_PASSWORD when running from the command line.
+    quiet: true
+
+- name: Load the object definitions
+  ansible.builtin.set_fact:
+    toolkit_bootstrap_objects: "{{ lookup('ansible.builtin.file', toolkit_bootstrap_config) | from_yaml }}"
+    toolkit_bootstrap_report: []
+
+- name: Work out project, organisation and AAP credential
+  ansible.builtin.include_tasks: context.yml
+
+- name: Label
+  ansible.builtin.include_tasks: label.yml
+
+- name: Credential types
+  ansible.builtin.include_tasks: credential_type.yml
+  loop: "{{ toolkit_bootstrap_objects.credential_types }}"
+  loop_control:
+    loop_var: toolkit_bootstrap_ct
+    label: "{{ toolkit_bootstrap_ct.name }}"
+
+- name: Inventories
+  ansible.builtin.include_tasks: inventory.yml
+  loop: "{{ toolkit_bootstrap_objects.inventories }}"
+  loop_control:
+    loop_var: toolkit_bootstrap_inv
+    label: "{{ toolkit_bootstrap_inv.name }}"
+
+- name: Job templates
+  ansible.builtin.include_tasks: job_template.yml
+  loop: "{{ toolkit_bootstrap_objects.job_templates }}"
+  loop_control:
+    loop_var: toolkit_bootstrap_jt
+    label: "{{ toolkit_bootstrap_jt.name }}"
+
+- name: Show the result
+  ansible.builtin.debug:
+    msg: "{{ [('APPLY' if toolkit_bootstrap_apply | bool else 'DRY RUN') ~ ': '
+              ~ (toolkit_bootstrap_report | select('match', '^(create|update)') | list | length) ~ ' to create or update, '
+              ~ (toolkit_bootstrap_report | select('match', '^unchanged') | list | length) ~ ' unchanged',
+              toolkit_bootstrap_context_line] + toolkit_bootstrap_report }}"
+
+- name: Report dry run
+  ansible.builtin.debug:
+    msg: "Dry run only: nothing was changed in AAP. Run again with 'Apply' to make these changes."
+  when: not (toolkit_bootstrap_apply | bool)

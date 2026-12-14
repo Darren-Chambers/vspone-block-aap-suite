@@ -1,0 +1,11 @@
+---
+- name: Read page
+  ansible.builtin.include_tasks: call.yml
+  vars:
+    aap_api_call:
+      path: >-
+        {{ aap_api_list_path }}{{ '&' if '?' in aap_api_list_path else '?' }}page_size={{ aap_api_page_size }}&page={{ aap_api_page }}
+
+- name: Add page to results
+  ansible.builtin.set_fact:
+    aap_api_items: "{{ aap_api_items + (aap_api_response.results | default([])) }}"

@@ -9,8 +9,6 @@ vsp_server_inventory_input_errors: []   # validation errors from the same filter
 vsp_server_inventory_on_existing: fail  # fail | update | skip
 vsp_server_inventory_apply: false       # false = dry run (plan only)
 
-vsp_server_inventory_page_size: 200
-
 vsp_server_inventory_group_descriptions:
   vsp_servers: "All servers registered by vspone-block-aap-suite"
   vsp_reachable: "Servers with an address for login (Discover, path checks)"

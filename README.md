@@ -8,6 +8,7 @@ Ready-made **Red Hat Ansible Automation Platform (AAP)** job templates for **Hit
 
 | Template | What it does | Credentials |
 |---|---|---|
+| `Storage Toolkit \| Admin \| Bootstrap` | Creates and updates all the toolkit's credential types, inventory, templates and surveys in AAP | Red Hat Ansible Automation Platform |
 | `Storage Toolkit \| Admin \| Validate Array Credentials` | Connects to each array and checks its serial matches the credential (read-only) | Storage Toolkit \| Array Primary (+ Secondary) |
 | `Storage Toolkit \| Servers \| Register` | Registers or updates one server (FC, iSCSI and FC-NVMe on one record) | Red Hat Ansible Automation Platform |
 | `Storage Toolkit \| Servers \| Import` | Bulk import from a **VSP360 server export** (CSV/JSON), unchanged, or the extended format | Red Hat Ansible Automation Platform |
@@ -40,12 +41,19 @@ The collection records your choice in a consent file under `~/ansible/hitachivan
 
 ## Get started
 
-Follow [docs/setup.md](docs/setup.md): build the execution environment, add the project, credential types, inventory and job templates.
+Three manual steps, then the toolkit configures itself ([docs/setup.md](docs/setup.md)):
+
+1. Create a **project** in AAP pointing at this repository.
+2. Create a **Red Hat Ansible Automation Platform** credential, `Storage Toolkit | AAP access`.
+3. Create one template, `Storage Toolkit | Admin | Bootstrap` (playbook `playbooks/admin_bootstrap.yml`), and launch it with `bootstrap_run_mode: Apply`.
+
+The bootstrap creates the credential types, the server inventory and every job template with its survey. Then add your array credentials and go.
 
 ## Repository layout
 
 ```
-credential_types/   AAP custom credential types (paste into the GUI)
+config/            the AAP objects the bootstrap creates (aap_objects.yml)
+credential_types/   AAP custom credential types
 playbooks/          one playbook per job template, plus roles and filter plugins
 surveys/            survey specs for each job template
 execution-environment/  ansible-builder definition

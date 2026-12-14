@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: toolkit_bootstrap
+  namespace: vspone_block_aap_suite
+  author: Hitachi Vantara
+  description: Creates or updates the Storage Toolkit objects in AAP from config/aap_objects.yml
+  license: Apache-2.0
+  min_ansible_version: "2.16"
+  platforms:
+    - name: EL
+      versions:
+        - all
+dependencies: []
