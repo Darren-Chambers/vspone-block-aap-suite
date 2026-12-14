@@ -26,9 +26,7 @@
         aap_api_call:
           method: POST
           path: /labels/
-          body:
-            name: "{{ toolkit_bootstrap_objects.label }}"
-            organization: "{{ toolkit_bootstrap_org_id | int }}"
+          body: "{{ {'name': toolkit_bootstrap_objects.label, 'organization': toolkit_bootstrap_org_id | int} }}"
       when: toolkit_bootstrap_apply | bool
 
     - name: Keep new label id

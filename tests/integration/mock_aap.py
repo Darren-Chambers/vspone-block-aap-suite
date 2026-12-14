@@ -106,11 +106,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, STATE["surveys"].get(int(match.group(1)), {}))
         return self._send(404, {"detail": "Not found."})
 
+    def _bad_ints(self, body):
+        """Like AAP, reject ids sent as strings (e.g. "5" instead of 5)."""
+        return [k for k in ("id", "inventory", "organization", "project", "credential_type", "execution_environment")
+                if k in body and body[k] is not None and not isinstance(body[k], int)]
+
     def do_POST(self):
         if not self.headers.get("Authorization"):
             return self._send(401, {"detail": "no auth"})
         path, _query = self._route()
         body = self._body()
+        bad = self._bad_ints(body)
+        if bad:
+            return self._send(400, {"msg": '"%s" field must be an integer.' % bad[0]})
         match = re.fullmatch(r"/(\w+)/", path or "")
         if match and match.group(1) in COLLECTIONS:
             kind = match.group(1)
@@ -153,6 +161,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"detail": "Not found."})
         kind, oid = match.group(1), int(match.group(2))
         body = self._body()
+        bad = self._bad_ints(body)
+        if bad:
+            return self._send(400, {"msg": '"%s" field must be an integer.' % bad[0]})
         if kind == "credential_types" and ("inputs" in body or "injectors" in body) and \
                 any(c.get("credential_type") == oid for c in STATE["credentials"].values()):
             return self._send(400, {"inputs": ["Modifications to inputs are not allowed for credential types that are in use."]})

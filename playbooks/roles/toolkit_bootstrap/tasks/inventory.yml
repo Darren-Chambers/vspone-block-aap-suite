@@ -25,10 +25,9 @@
         aap_api_call:
           method: POST
           path: /inventories/
-          body:
-            name: "{{ toolkit_bootstrap_inv.name }}"
-            description: "{{ toolkit_bootstrap_inv.description }}"
-            organization: "{{ toolkit_bootstrap_org_id | int }}"
+          body: >-
+            {{ {'name': toolkit_bootstrap_inv.name, 'description': toolkit_bootstrap_inv.description,
+                'organization': toolkit_bootstrap_org_id | int} }}
 
     - name: Keep new inventory id
       ansible.builtin.set_fact:

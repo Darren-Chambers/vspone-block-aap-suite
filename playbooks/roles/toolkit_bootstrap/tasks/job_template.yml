@@ -137,8 +137,7 @@
         aap_api_call:
           method: POST
           path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/credentials/"
-          body:
-            id: "{{ toolkit_bootstrap_aap_cred.id | int }}"
+          body: "{{ {'id': toolkit_bootstrap_aap_cred.id | int} }}"
       when:
         - toolkit_bootstrap_apply | bool
         - toolkit_bootstrap_needs_cred | bool
@@ -170,8 +169,7 @@
     aap_api_call:
       method: POST
       path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/labels/"
-      body:
-        id: "{{ toolkit_bootstrap_label_id | int }}"
+      body: "{{ {'id': toolkit_bootstrap_label_id | int} }}"
   when:
     - toolkit_bootstrap_apply | bool
     - toolkit_bootstrap_needs_label | bool

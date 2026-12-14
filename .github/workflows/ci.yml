@@ -10,30 +10,38 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Install tools
         run: pip install "ansible-core>=2.16" ansible-lint yamllint pytest
-
       - name: Install collections
         run: ansible-galaxy collection install -r collections/requirements.yml
-
       - name: yamllint
         run: yamllint .
-
       - name: ansible-lint (production profile)
         run: ansible-lint
-
       - name: Unit tests
         run: pytest -q tests/unit
 
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2.16 is what AAP 2.5 execution environments ship; latest catches future changes.
+        ansible-core: ["ansible-core>=2.16,<2.17", "ansible-core"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ansible-core
+        run: pip install "${{ matrix.ansible-core }}" pyyaml
       - name: Integration tests (mock AAP API)
         run: tests/integration/run.sh
 

@@ -7,10 +7,9 @@
     aap_api_call:
       method: POST
       path: /groups/
-      body:
-        name: "{{ vsp_server_inventory_new_group }}"
-        inventory: "{{ vsp_server_inventory_id | int }}"
-        description: "{{ vsp_server_inventory_group_descriptions[vsp_server_inventory_new_group] | default('Server group') }}"
+      body: >-
+        {{ {'name': vsp_server_inventory_new_group, 'inventory': vsp_server_inventory_id | int,
+            'description': vsp_server_inventory_group_descriptions[vsp_server_inventory_new_group] | default('Server group')} }}
   loop: "{{ vsp_server_inventory_plan.groups_to_create }}"
   loop_control:
     loop_var: vsp_server_inventory_new_group
@@ -34,8 +33,7 @@
     aap_api_call:
       method: POST
       path: "/groups/{{ vsp_server_inventory_group_ids['vsp_server_groups'] }}/children/"
-      body:
-        id: "{{ vsp_server_inventory_group_ids[vsp_server_inventory_child] | int }}"
+      body: "{{ {'id': vsp_server_inventory_group_ids[vsp_server_inventory_child] | int} }}"
   loop: "{{ vsp_server_inventory_plan.server_groups | intersect(vsp_server_inventory_plan.groups_to_create) }}"
   loop_control:
     loop_var: vsp_server_inventory_child
@@ -48,12 +46,10 @@
     aap_api_call:
       method: POST
       path: /hosts/
-      body:
-        name: "{{ vsp_server_inventory_item.name }}"
-        inventory: "{{ vsp_server_inventory_id | int }}"
-        description: "{{ vsp_server_inventory_item.description }}"
-        enabled: true
-        variables: "{{ vsp_server_inventory_item.variables | to_nice_yaml(indent=2) }}"
+      body: >-
+        {{ {'name': vsp_server_inventory_item.name, 'inventory': vsp_server_inventory_id | int,
+            'description': vsp_server_inventory_item.description, 'enabled': true,
+            'variables': vsp_server_inventory_item.variables | to_nice_yaml(indent=2)} }}
   loop: "{{ vsp_server_inventory_plan['items'] | selectattr('action', 'equalto', 'create') | list }}"
   loop_control:
     loop_var: vsp_server_inventory_item
@@ -94,8 +90,7 @@
     aap_api_call:
       method: POST
       path: "/groups/{{ vsp_server_inventory_group_ids[vsp_server_inventory_pair.1] }}/hosts/"
-      body:
-        id: "{{ vsp_server_inventory_host_ids[vsp_server_inventory_pair.0.name] | int }}"
+      body: "{{ {'id': vsp_server_inventory_host_ids[vsp_server_inventory_pair.0.name] | int} }}"
   loop: "{{ vsp_server_inventory_plan['items'] | subelements('groups_add') }}"
   loop_control:
     loop_var: vsp_server_inventory_pair
@@ -109,9 +104,7 @@
     aap_api_call:
       method: POST
       path: "/groups/{{ vsp_server_inventory_group_ids[vsp_server_inventory_pair.1] }}/hosts/"
-      body:
-        id: "{{ vsp_server_inventory_host_ids[vsp_server_inventory_pair.0.name] | int }}"
-        disassociate: true
+      body: "{{ {'id': vsp_server_inventory_host_ids[vsp_server_inventory_pair.0.name] | int, 'disassociate': true} }}"
   loop: "{{ vsp_server_inventory_plan['items'] | subelements('groups_remove') }}"
   loop_control:
     loop_var: vsp_server_inventory_pair
