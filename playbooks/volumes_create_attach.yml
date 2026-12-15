@@ -161,7 +161,7 @@
                 'names': vol_job_names} | vsp_async_jobs(vol_job_details, 'details') }}
           loop_control:
             loop_var: vol_item
-            label: "{{ vol_item.key }}"
+            label: "{{ vol_item.label | default(vol_item.key) }}"
           register: vol_reads
           changed_when: false
 

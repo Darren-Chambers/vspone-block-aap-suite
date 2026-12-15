@@ -11,6 +11,8 @@ AAP surveys are fixed lists, so the toolkit keeps one **Create and Attach** temp
 1. Sync the project `CoE Storage Administration Toolkit` (or whatever you named it).
 2. Run **`Storage Toolkit | Admin | Bootstrap`** with *Apply*. It creates or updates the credential types, the server inventory, every template and every survey, and then refreshes every array's Create and Attach template in the background. It is safe to run any number of times.
 
+If a job fails in an unexpected way, run **`Storage Toolkit | Admin | Check Environment`** first: it shows the Ansible and collection versions the jobs run with.
+
 ## 2. Onboard each array (once per array)
 
 Run **`Storage Toolkit | Arrays | Onboard`**: address, username, password. It logs in, reads the serial and model, and stores an array credential named `Storage Toolkit | <model> <serial>`. With *Apply* it also builds that array's Create and Attach template in the background (watch for "Refresh templates: launched job …").

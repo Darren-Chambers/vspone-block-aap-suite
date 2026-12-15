@@ -33,6 +33,10 @@ job_templates:
     playbook: playbooks/admin_validate_credentials.yml
     ask_credential_on_launch: true
 
+  - name: "Storage Toolkit | Admin | Check Environment"
+    description: "Read-only: shows the Ansible, Python and collection versions in the execution environment the toolkit runs in"
+    playbook: playbooks/admin_check_environment.yml
+
   - name: "Storage Toolkit | Arrays | Onboard"
     description: "Log in to an array, read its serial, and store it as an array credential"
     playbook: playbooks/arrays_onboard.yml

@@ -40,8 +40,8 @@ expect() {  # $1 description, $2 expected text, rest: ansible-playbook args
 CLI=(-e "bootstrap_project='Storage Toolkit'" -e "bootstrap_aap_credential='Storage Toolkit | AAP access'")
 API="$CONTROLLER_HOST/api/controller/v2"
 expect "bootstrap dry run plans everything" "create job template Storage Toolkit | Servers | Register" admin_bootstrap.yml "${CLI[@]}"
-expect "bootstrap apply (command line)"     "APPLY: 9 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
-expect "bootstrap in AAP is idempotent"     "0 to create or update, 9 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+expect "bootstrap apply (command line)"     "APPLY: 10 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
+expect "bootstrap in AAP is idempotent"     "0 to create or update, 10 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 python3 - "$API" <<'PYEOF'
 import json, sys, urllib.request, base64

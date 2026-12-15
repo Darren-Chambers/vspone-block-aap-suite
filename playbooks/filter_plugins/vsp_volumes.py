@@ -499,8 +499,39 @@ def async_jobs(named, looped=None, looped_key="loop"):
     """Started async jobs to wait for: {'key': name, 'job': registered result}, skipping tasks that did
     not start (when: false). named: {name: registered result}; looped: a registered loop result."""
     jobs = [{"key": k, "job": v} for k, v in (named or {}).items()]
-    jobs += [{"key": looped_key, "job": r} for r in (looped or {}).get("results", [])]
+    for r in (looped or {}).get("results", []):
+        item = r.get("vol_item") if isinstance(r, dict) else None
+        label = ("%s on %s" % (item.get("name"), item.get("port"))) if isinstance(item, dict) and item.get("port") else looped_key
+        jobs.append({"key": looped_key, "label": label, "job": r})
     return [j for j in jobs if isinstance(j["job"], dict) and j["job"].get("ansible_job_id")]
+
+
+def collection_versions(listing):
+    """ansible-galaxy collection list --format json -> {name: [versions...]} (every path searched)."""
+    found = {}
+    for _path, collections in (listing or {}).items():
+        for name, info in (collections or {}).items():
+            found.setdefault(name, []).append(str((info or {}).get("version", "?")))
+    return found
+
+
+def _version_key(text):
+    return [int(p) if p.isdigit() else 0 for p in re.split(r"[.+-]", str(text))[:3]]
+
+
+def collection_report(needed, installed):
+    """One line per needed collection: version found (first on the search path wins) vs tested."""
+    lines = []
+    for need in needed or []:
+        versions = (installed or {}).get(need["name"]) or []
+        if not versions:
+            lines.append("MISSING  %s (needed for %s; tested with %s)" % (need["name"], need["for"], need["tested"]))
+            continue
+        used = versions[0]
+        state = "OK     " if _version_key(used) >= _version_key(need["tested"]) else "OLDER  "
+        extra = " (also found: %s)" % ", ".join(versions[1:]) if len(versions) > 1 else ""
+        lines.append("%s %s %s (tested with %s, used for %s)%s" % (state, need["name"], used, need["tested"], need["for"], extra))
+    return lines
 
 
 def unique_host_groups(host_groups):
@@ -598,4 +629,6 @@ class FilterModule(object):
             "vsp_index_stale": index_stale,
             "vsp_async_jobs": async_jobs,
             "vsp_unique_host_groups": unique_host_groups,
+            "vsp_collection_versions": collection_versions,
+            "vsp_collection_report": collection_report,
         }

@@ -1,0 +1,39 @@
+---
+# Job template: Storage Toolkit | Admin | Check Environment
+# Credentials:  none needed
+#
+# Read-only. Shows what the execution environment that runs the toolkit's jobs contains: Ansible and
+# Python versions and the collections the toolkit uses, against the versions it was tested with.
+# Run it first when a job fails in an unexpected way, or after changing the execution environment.
+
+- name: Storage Toolkit | Admin | Check Environment
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    env_needed:
+      - {name: hitachivantara.vspone_block, tested: "4.9.2", for: "every array template"}
+      - {name: brocade.fos, tested: "3.0.0", for: "SAN switch templates (planned)"}
+
+  tasks:
+    - name: List the collections in this execution environment
+      ansible.builtin.command: ansible-galaxy collection list --format json
+      register: env_list
+      changed_when: false
+      failed_when: false
+
+    - name: Read Python version
+      ansible.builtin.command: python3 --version
+      register: env_python
+      changed_when: false
+      failed_when: false
+
+    - name: Work out what is installed
+      ansible.builtin.set_fact:
+        env_installed: "{{ (env_list.stdout | default('{}') | from_json) | vsp_collection_versions }}"
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          {{ ['Ansible core ' ~ ansible_version.full ~ ', ' ~ (env_python.stdout | default('Python unknown'))]
+             + (env_needed | vsp_collection_report(env_installed)) }}

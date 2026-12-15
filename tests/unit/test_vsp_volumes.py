@@ -273,3 +273,18 @@ def test_async_jobs_skips_tasks_that_did_not_start():
 def test_unique_host_groups_prefers_first():
     detailed = dict(HGS[0], wwns=[{"id": "X"}])
     assert vv.unique_host_groups([detailed, dict(HGS[0], wwns=[]), HGS[1]]) == [detailed, HGS[1]]
+
+
+def test_collection_report():
+    listing = {"/usr/share/ansible/collections/ansible_collections": {"hitachivantara.vspone_block": {"version": "4.9.2"}},
+               "/runner/requirements_collections/ansible_collections": {"hitachivantara.vspone_block": {"version": "4.8.0"}}}
+    installed = vv.collection_versions(listing)
+    lines = vv.collection_report([{"name": "hitachivantara.vspone_block", "tested": "4.9.2", "for": "x"},
+                                  {"name": "brocade.fos", "tested": "3.0.0", "for": "y"}], installed)
+    assert lines[0].startswith("OK      hitachivantara.vspone_block 4.9.2") and "also found: 4.8.0" in lines[0]
+    assert lines[1].startswith("MISSING  brocade.fos")
+
+
+def test_async_job_labels_name_the_host_group():
+    jobs = vv.async_jobs({}, {"results": [{"ansible_job_id": "1", "vol_item": {"port": "CL1-B", "name": "Glasgow"}}]}, "details")
+    assert jobs[0]["label"] == "Glasgow on CL1-B"

@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. Versions follow [Semantic
 - AAP API request bodies now send ids as integers on ansible-core 2.16 (AAP 2.5 execution environments); CI tests on 2.16 and latest.
 
 ### Added
+- `Storage Toolkit | Admin | Check Environment`: shows the Ansible, Python and collection versions (Hitachi, Brocade) the toolkit's jobs run with.
 - Background jobs are waited for quietly (one line per job instead of "FAILED - RETRYING" polling lines); read-only steps no longer show as changed; host group steps are named after their ports.
 - Refreshes of different arrays run at the same time, and an array that already has a refresh waiting or running is not refreshed twice.
 - Create and Attach is much faster: placement is checked before any array call (from a WWN → host group index that Refresh stores on the template), array reads run in parallel and read only the servers' own host groups in detail, volumes are created in parallel with ALUA in the same call, and each host group is created with its WWNs and LUNs in one call, ports in parallel.
