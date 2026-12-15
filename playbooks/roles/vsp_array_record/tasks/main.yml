@@ -1,0 +1,53 @@
+---
+# Creates or updates the array's record. Inputs: vsp_array_record_identity {serial, model},
+# vsp_array_record_credential (name), vsp_array_record_layout, vsp_array_record_apply.
+- name: Find or create the arrays inventory
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: inventory
+  vars:
+    toolkit_bootstrap_inv:
+      name: "{{ vsp_array_record_inventory }}"
+      description: "{{ vsp_array_record_inventory_description }}"
+    toolkit_bootstrap_apply: "{{ vsp_array_record_apply }}"
+    toolkit_bootstrap_report: []
+
+- name: Look up the array record
+  aap_api:
+    all_pages: true
+    path: "/inventories/{{ toolkit_bootstrap_inventory_id }}/hosts/?name={{ vsp_array_record_identity.serial | string | urlencode }}"
+  register: vsp_array_record_api
+  when: toolkit_bootstrap_inventory_id | int > 0
+
+- name: Build the record
+  ansible.builtin.set_fact:
+    vsp_array_record_existing: "{{ vsp_array_record_api['items'][0] if (vsp_array_record_api.get('items', []) | length > 0) else {} }}"
+    vsp_array_record_vars: >-
+      {{ ((vsp_array_record_api['items'][0].variables | default('{}') | from_yaml)
+          if (vsp_array_record_api.get('items', []) | length > 0) else {})
+         | combine({'vsp_array_serial': vsp_array_record_identity.serial | string,
+                    'vsp_array_model': vsp_array_record_identity.model,
+                    'vsp_array_credential': vsp_array_record_credential,
+                    'vsp_fabric_layout': vsp_array_record_layout}) }}
+
+- name: Create the array record
+  aap_api:
+    method: POST
+    path: /hosts/
+    body: >-
+      {{ {'name': vsp_array_record_identity.serial | string, 'inventory': toolkit_bootstrap_inventory_id | int,
+          'description': vsp_array_record_identity.model ~ ' ' ~ vsp_array_record_identity.serial,
+          'variables': vsp_array_record_vars | to_json} }}
+  when:
+    - vsp_array_record_apply | bool
+    - vsp_array_record_existing | length == 0
+
+- name: Update the array record
+  aap_api:
+    method: PATCH
+    path: "/hosts/{{ vsp_array_record_existing.id }}/"
+    body: "{{ {'variables': vsp_array_record_vars | to_json} }}"
+  when:
+    - vsp_array_record_apply | bool
+    - vsp_array_record_existing | length > 0
+    - (vsp_array_record_existing.variables | default('{}') | from_yaml) != vsp_array_record_vars

@@ -18,6 +18,8 @@ credential_types:
 inventories:
   - name: "Storage Toolkit | Servers"
     description: "Servers registered by the Storage Toolkit, one host per server. Do not add inventory sources."
+  - name: "Storage Toolkit | Arrays"
+    description: "Arrays onboarded by the Storage Toolkit, one host per serial (details only, no logins). Do not add inventory sources."
 
 # Every job template uses the inventory "Storage Toolkit | Servers" and the project
 # the bootstrap runs from. aap_credential: attach the AAP API credential.
@@ -38,6 +40,13 @@ job_templates:
     playbook: playbooks/arrays_onboard.yml
     survey: surveys/arrays_onboard.json
     aap_credential: true
+
+  - name: "Storage Toolkit | Arrays | Fabric Layout"
+    description: "Set which SAN fabric each FC port of one array is in (pick the array at launch)"
+    playbook: playbooks/arrays_fabric_layout.yml
+    survey: surveys/arrays_fabric_layout.json
+    aap_credential: true
+    ask_credential_on_launch: true
 
   - name: "Storage Toolkit | Arrays | Refresh"
     description: "Read one array and create or update its Create and Attach template (pick the array at launch)"

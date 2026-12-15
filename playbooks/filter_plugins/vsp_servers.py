@@ -70,6 +70,8 @@ COLUMNS = {
     "ipaddress": "ipAddress",
     "servergroups": "serverGroups",
     "hostmodeoptions": "hostModeOptions",
+    "wwnsallowedports": "wwnsAllowedPorts",
+    "fabricnames": "fabricNames",
 }
 INTERNAL_KEYS = ("wwnLines", "_row")
 
@@ -82,6 +84,8 @@ NQN_RE = re.compile(r"^nqn\.\d{4}-\d{2}\.[^\s,]+$")
 HOSTNAME_RE = re.compile(
     r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
+PORT_RE = re.compile(r"^(?:(\d{1,10}):)?(CL[0-9A-G]{1,2}-[A-Z])$")
+FABRIC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 MAX_DESCRIPTION = 256
 MAX_NQN = 223
 
@@ -159,18 +163,47 @@ def _valid_host(value):
         return bool(HOSTNAME_RE.match(value))
 
 
+def _positional(value):
+    """Split a per-WWN column on commas only, keeping empty positions (',CL2-A' = nothing for WWN 1)."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [_text(v) for v in value]
+    text = _text(value)
+    return [part.strip() for part in text.split(",")] if text else []
+
+
+def _parse_allowed_ports(value, where, errs):
+    """'CL1-A CL3-A 810045:CL5-A' -> ['CL1-A', 'CL3-A', '810045:CL5-A']."""
+    ports = []
+    for token in str(value or "").replace(";", " ").split():
+        match = PORT_RE.match(token.upper())
+        if not match:
+            errs.add(where, "invalid allowed port %r (expected CL1-A or <serial>:CL1-A)" % token)
+            continue
+        ports.append(token.upper())
+    return ports
+
+
 def _parse_wwns(row, where, errs):
-    """Return a list of {wwn, nickname} from wwns/wwnsUserDefinedNames and/or wwnLines."""
+    """Return a list of {wwn, nickname[, allowed_ports][, fabric]} from the wwns columns and/or wwnLines."""
     entries = []
     wwns = [_strip_label(w) for w in _split(row.get("wwns"))]
     names = _split(row.get("wwnsUserDefinedNames"))
     if names and len(names) != len(wwns):
         errs.add(where, "wwnsUserDefinedNames has %d entries but wwns has %d" % (len(names), len(wwns)))
         names = []
+    allowed = _positional(row.get("wwnsAllowedPorts"))
+    fabrics = _positional(row.get("fabricNames"))
+    for column, values in (("wwnsAllowedPorts", allowed), ("fabricNames", fabrics)):
+        if len(values) > len(wwns):
+            errs.add(where, "%s has %d entries but wwns has %d" % (column, len(values), len(wwns)))
     for index, wwn in enumerate(wwns):
-        entries.append((wwn, names[index] if names else ""))
+        entries.append((wwn, names[index] if names else "",
+                        allowed[index] if index < len(allowed) else "",
+                        fabrics[index] if index < len(fabrics) else ""))
 
-    # Survey textarea: one WWN per line, optional nickname after a comma.
+    # Survey textarea: one WWN per line: WWN[, nickname[, allowed ports[, fabric]]]
     lines = row.get("wwnLines")
     if isinstance(lines, (list, tuple)):
         lines = "\n".join(str(line) for line in lines)
@@ -178,12 +211,12 @@ def _parse_wwns(row, where, errs):
         line = line.strip()
         if not line:
             continue
-        wwn, _sep, nickname = line.partition(",")
-        entries.append((_strip_label(wwn), nickname.strip()))
+        parts = [part.strip() for part in line.split(",", 3)] + ["", "", ""]
+        entries.append((_strip_label(parts[0]), parts[1], parts[2], parts[3]))
 
     result = []
     seen = set()
-    for raw, nickname in entries:
+    for raw, nickname, ports_text, fabric in entries:
         wwn = normalise_wwn(raw)
         if wwn is None:
             errs.add(where, "invalid WWN %r (expected 16 hex digits)" % raw)
@@ -198,6 +231,14 @@ def _parse_wwns(row, where, errs):
         item = {"wwn": wwn}
         if nickname:
             item["nickname"] = nickname
+        ports = _parse_allowed_ports(ports_text, where, errs)
+        if ports:
+            item["allowed_ports"] = ports
+        if fabric:
+            if FABRIC_RE.match(fabric):
+                item["fabric"] = fabric
+            else:
+                errs.add(where, "invalid fabric name %r (letters, digits, '.', '_', '-'; max 64)" % fabric)
         result.append(item)
     return result
 

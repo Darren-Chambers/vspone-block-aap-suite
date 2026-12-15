@@ -1,0 +1,7 @@
+---
+# Non-secret details of each array (model, credential name, port fabric layout) are kept as one
+# host per array, named by serial, in this inventory. Credentials hold only the login.
+vsp_array_record_inventory: "Storage Toolkit | Arrays"
+vsp_array_record_inventory_description: "Arrays onboarded by the Storage Toolkit, one host per serial (details only, no logins). Do not add inventory sources."
+vsp_array_record_apply: false
+vsp_array_record_layout: {}

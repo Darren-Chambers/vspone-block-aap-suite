@@ -22,6 +22,11 @@
       validate_certs: "{{ aap_api_validate_certs }}"
   vars:
     arr_validate: "{{ (arr_validate_cert | default('No')) == 'Yes' }}"
+    arr_layout:
+      mode: "{{ 'odd_even' if (arr_fabric_layout | default('Not set')) is search('Odd') else 'none' }}"
+      fabric_1: "{{ arr_fabric_1 | default('') | trim }}"
+      fabric_2: "{{ arr_fabric_2 | default('') | trim }}"
+      exceptions: "{{ arr_fabric_exceptions | default('') | trim }}"
 
   tasks:
     - name: Check the survey answers
@@ -57,12 +62,30 @@
                  | combine({'ca_cert': arr_ca_file.path} if (arr_ca_cert | default('') | trim | length > 0) else {}) }}
           register: arr_facts_result
 
+        - name: Read the array's ports
+          hitachivantara.vspone_block.vsp.hv_storage_port_facts:
+            connection_info: >-
+              {{ {'address': arr_address | trim, 'username': arr_username | trim, 'password': arr_password,
+                  'validate_cert': arr_validate | bool, 'suppress_validate_cert_warning': not (arr_validate | bool)}
+                 | combine({'ca_cert': arr_ca_file.path} if (arr_ca_cert | default('') | trim | length > 0) else {}) }}
+          register: arr_ports_result
+
         - name: Keep the array identity
           ansible.builtin.set_fact:
+            arr_ports: "{{ arr_ports_result.ansible_facts.port_data | default([]) }}"
             arr_identity:
               serial: "{{ arr_facts_result.ansible_facts.storage_system.serial_number | string }}"
               model: "{{ arr_facts_result.ansible_facts.storage_system.model }}"
               microcode: "{{ arr_facts_result.ansible_facts.storage_system.microcode_version }}"
+
+    - name: Check the port fabric layout
+      ansible.builtin.set_fact:
+        arr_fabrics: "{{ arr_ports | default([]) | vsp_fabric_report(arr_layout) }}"
+
+    - name: Stop on a bad fabric layout
+      ansible.builtin.fail:
+        msg: "{{ ['Nothing was stored:'] + arr_fabrics.errors }}"
+      when: arr_fabrics.errors | length > 0
 
     - name: Create or update the array credential
       ansible.builtin.include_role:
@@ -78,3 +101,16 @@
         vsp_array_onboard_role: "{{ arr_role | default('Primary') }}"
         vsp_array_onboard_on_existing: "{{ 'update' if (arr_on_existing | default('')) is search('Update') else 'fail' }}"
         vsp_array_onboard_apply: "{{ (arr_run_mode | default('Dry run')) == 'Apply' }}"
+
+    - name: Save the array's details
+      ansible.builtin.include_role:
+        name: vsp_array_record
+      vars:
+        vsp_array_record_identity: "{{ arr_identity }}"
+        vsp_array_record_credential: "{{ vsp_array_onboard_existing.name | default(vsp_array_onboard_cred_name) }}"
+        vsp_array_record_layout: "{{ arr_fabrics.layout }}"
+        vsp_array_record_apply: "{{ (arr_run_mode | default('Dry run')) == 'Apply' }}"
+
+    - name: Show the port fabric layout
+      ansible.builtin.debug:
+        msg: "{{ arr_fabrics.lines }}"

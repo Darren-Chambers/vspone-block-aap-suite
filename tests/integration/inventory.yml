@@ -20,8 +20,8 @@ all:
           vsp_connectivity:
             fc:
               wwns:
-                - {wwn: "20:00:00:00:aa:dd:c9:01", nickname: Dublin-HBA1}
-                - {wwn: "20:00:00:00:aa:dd:c9:02", nickname: Dublin-HBA2}
+                - {wwn: "20:00:00:00:aa:dd:c9:01", nickname: Dublin-HBA1, fabric: FabA}
+                - {wwn: "20:00:00:00:aa:dd:c9:02", nickname: Dublin-HBA2, fabric: FabB}
     proto_fc:
       hosts:
         Cork:

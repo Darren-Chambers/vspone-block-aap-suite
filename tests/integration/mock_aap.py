@@ -107,6 +107,9 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             inv, kind = int(match.group(1)), match.group(2)
             items = sorted((x for x in STATE[kind].values() if x["inventory"] == inv), key=lambda x: x["id"])
+            for key, values in query.items():
+                if key not in ("page", "page_size"):
+                    items = [i for i in items if str(i.get(key)) == values[0]]
             return self._send(200, self._page(items, query))
         match = re.fullmatch(r"/(groups|job_templates)/(\d+)/(hosts|children|credentials|labels)/", path or "")
         if match:

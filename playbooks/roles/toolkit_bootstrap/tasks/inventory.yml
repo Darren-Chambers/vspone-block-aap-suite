@@ -29,6 +29,12 @@
       ansible.builtin.set_fact:
         toolkit_bootstrap_inventory_id: "{{ toolkit_bootstrap_api.json.id }}"
 
+# Job templates run against the first inventory in config/aap_objects.yml (the server inventory).
+- name: Note the server inventory
+  ansible.builtin.set_fact:
+    toolkit_bootstrap_server_inventory_id: "{{ toolkit_bootstrap_inventory_id }}"
+  when: toolkit_bootstrap_inv.name == ((toolkit_bootstrap_objects | default({})).inventories | default([{}]))[0].name | default('')
+
 - name: Report inventory
   ansible.builtin.set_fact:
     toolkit_bootstrap_report: >-

@@ -6,7 +6,7 @@
            'name': toolkit_bootstrap_jt.name,
            'description': toolkit_bootstrap_jt.description | default(''),
            'job_type': 'run',
-           'inventory': (toolkit_bootstrap_inventory_id | int) or None,
+           'inventory': (toolkit_bootstrap_server_inventory_id | default(toolkit_bootstrap_inventory_id) | int) or None,
            'project': toolkit_bootstrap_project_id | int,
            'playbook': toolkit_bootstrap_jt.playbook,
            'ask_credential_on_launch': toolkit_bootstrap_jt.ask_credential_on_launch | default(false) | bool

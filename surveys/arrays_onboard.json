@@ -38,7 +38,10 @@
       "variable": "arr_validate_cert",
       "type": "multiplechoice",
       "required": true,
-      "choices": ["No", "Yes"],
+      "choices": [
+        "No",
+        "Yes"
+      ],
       "default": "No"
     },
     {
@@ -67,8 +70,53 @@
       "variable": "arr_role",
       "type": "multiplechoice",
       "required": true,
-      "choices": ["Primary", "Secondary"],
+      "choices": [
+        "Primary",
+        "Secondary"
+      ],
       "default": "Primary"
+    },
+    {
+      "question_name": "Port fabric layout",
+      "question_description": "Which SAN fabric each array FC port is cabled to, used to place server WWNs on the right ports. Not set: no fabric placement.",
+      "variable": "arr_fabric_layout",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": [
+        "Not set",
+        "Odd clusters to fabric 1, even clusters to fabric 2"
+      ],
+      "default": "Not set"
+    },
+    {
+      "question_name": "Fabric 1 name",
+      "question_description": "Fabric of the odd clusters (CL1, CL3, ...), e.g. FabA. Must match the fabric names on servers.",
+      "variable": "arr_fabric_1",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 64,
+      "default": ""
+    },
+    {
+      "question_name": "Fabric 2 name",
+      "question_description": "Fabric of the even clusters (CL2, CL4, ...), e.g. FabB.",
+      "variable": "arr_fabric_2",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 64,
+      "default": ""
+    },
+    {
+      "question_name": "Port exceptions (optional)",
+      "question_description": "Only ports cabled differently, e.g. CL5-A=FabB CL6-A=FabA",
+      "variable": "arr_fabric_exceptions",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 1024,
+      "default": ""
     },
     {
       "question_name": "If a credential for this array already exists",
@@ -76,7 +124,10 @@
       "variable": "arr_on_existing",
       "type": "multiplechoice",
       "required": true,
-      "choices": ["Fail if it exists", "Update if it exists"],
+      "choices": [
+        "Fail if it exists",
+        "Update if it exists"
+      ],
       "default": "Fail if it exists"
     },
     {
@@ -85,7 +136,10 @@
       "variable": "arr_run_mode",
       "type": "multiplechoice",
       "required": true,
-      "choices": ["Dry run", "Apply"],
+      "choices": [
+        "Dry run",
+        "Apply"
+      ],
       "default": "Dry run"
     }
   ]

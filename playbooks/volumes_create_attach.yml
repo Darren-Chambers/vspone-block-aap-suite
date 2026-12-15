@@ -97,6 +97,26 @@
               host_groups: "{{ vol_hgs.ansible_facts.hostGroups | default([]) }}"
               free_ldev_ids: "{{ vol_free.ansible_facts.free_ldev_ids | default([]) }}"
 
+    - name: Work out organisation and credentials from this job
+      ansible.builtin.include_role:
+        name: toolkit_bootstrap
+        tasks_from: context
+
+    - name: Read the array's details (port fabric layout)
+      ansible.builtin.include_role:
+        name: vsp_array_record
+        tasks_from: read
+      vars:
+        vsp_array_record_serial: "{{ vsp_primary_serial }}"
+
+    - name: Work out WWN placement data
+      ansible.builtin.set_fact:
+        vol_placement: >-
+          {{ {'serial': vsp_primary_serial | string,
+              'port_fabrics': (vol_facts.ports | default([]) | map(attribute='port_id') | list
+                               | vsp_port_fabrics(vsp_array_record_data.vsp_fabric_layout | default({}))).fabrics,
+              'nameserver': {}} }}
+
     - name: Plan
       ansible.builtin.set_fact:
         vol_plan: >-
@@ -107,9 +127,11 @@
               'data_reduction_share': vol_data_reduction_share | default('No'),
               'tiering_policy': vol_tiering_policy | default('Default'),
               'lun_alignment': vol_lun_alignment | default('Yes'), 'alua': vol_alua | default('No'),
+              'fallback': 'Put it on every chosen port' in (vol_fallback | default([]) if vol_fallback is not string
+                                                          else vol_fallback.splitlines()),
               'ports': (vol_ports | default([]) if vol_ports is not string else vol_ports.splitlines()) | map('vsp_label_value') | list}
              | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups, vol_facts.free_ldev_ids,
-                               vol_facts.ports | default(none)) }}
+                               vol_facts.ports | default(none), vol_placement) }}
 
     - name: Stop on problems
       ansible.builtin.fail:

@@ -1,0 +1,60 @@
+{
+  "name": "Storage Toolkit | Arrays | Fabric Layout",
+  "description": "Sets which fabric each FC port of one array is in (pick the array credential at launch).",
+  "spec": [
+    {
+      "question_name": "Port fabric layout",
+      "question_description": "Which SAN fabric each array FC port is cabled to, used to place server WWNs on the right ports. Not set: no fabric placement.",
+      "variable": "arr_fabric_layout",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": [
+        "Not set",
+        "Odd clusters to fabric 1, even clusters to fabric 2"
+      ],
+      "default": "Not set"
+    },
+    {
+      "question_name": "Fabric 1 name",
+      "question_description": "Fabric of the odd clusters (CL1, CL3, ...), e.g. FabA. Must match the fabric names on servers.",
+      "variable": "arr_fabric_1",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 64,
+      "default": ""
+    },
+    {
+      "question_name": "Fabric 2 name",
+      "question_description": "Fabric of the even clusters (CL2, CL4, ...), e.g. FabB.",
+      "variable": "arr_fabric_2",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 64,
+      "default": ""
+    },
+    {
+      "question_name": "Port exceptions (optional)",
+      "question_description": "Only ports cabled differently, e.g. CL5-A=FabB CL6-A=FabA",
+      "variable": "arr_fabric_exceptions",
+      "type": "text",
+      "required": false,
+      "min": 0,
+      "max": 1024,
+      "default": ""
+    },
+    {
+      "question_name": "Run mode",
+      "question_description": "Dry run checks the array login and shows what would be created; it stores nothing.",
+      "variable": "arr_run_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "choices": [
+        "Dry run",
+        "Apply"
+      ],
+      "default": "Dry run"
+    }
+  ]
+}
