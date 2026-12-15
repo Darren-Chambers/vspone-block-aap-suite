@@ -4,3 +4,6 @@
 collections:
   - name: hitachivantara.vspone_block
     version: "4.9.2"
+  # SAN switch (Brocade FOS REST API) templates. Not needed by the array templates.
+  - name: brocade.fos
+    version: "3.0.0"

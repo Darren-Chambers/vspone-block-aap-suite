@@ -21,6 +21,15 @@ Ready-made **Red Hat Ansible Automation Platform (AAP)** job templates for **Hit
 
 Coming next: FC-NVMe and iSCSI for Create and Attach, per-server templates (allocate, expand GAD, migrate), SAN fabric (Brocade) onboarding, and host discovery and path checks.
 
+## Dependencies
+
+| Collection | Version | Used for | Licence |
+|---|---|---|---|
+| `hitachivantara.vspone_block` | 4.9.2 | every array template | GPL-3.0 (Hitachi Vantara) |
+| `brocade.fos` | 3.0.0 | SAN switch templates | not stated in its `galaxy.yml`; its predecessor `brocade/ansible` was GPL-3.0 (Broadcom) |
+
+Both are dependencies, installed by AAP from `collections/requirements.yml` when the project syncs; neither is shipped in this repository.
+
 ## Design in one minute
 
 - **Credentials unlock capabilities.** Every template works with only an array credential. Fabric (Brocade) and host (Machine/vCenter) credentials add optional steps, which are skipped cleanly when absent.

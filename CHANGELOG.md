@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. Versions follow [Semantic
 - AAP API request bodies now send ids as integers on ansible-core 2.16 (AAP 2.5 execution environments); CI tests on 2.16 and latest.
 
 ### Added
+- `brocade.fos` 3.0.0 added to `collections/requirements.yml` for the coming SAN switch templates.
 - `Storage Toolkit | Admin | Check Environment`: shows the Ansible, Python and collection versions (Hitachi, Brocade) the toolkit's jobs run with.
 - Background jobs are waited for quietly (one line per job instead of "FAILED - RETRYING" polling lines); read-only steps no longer show as changed; host group steps are named after their ports.
 - Refreshes of different arrays run at the same time, and an array that already has a refresh waiting or running is not refreshed twice.
