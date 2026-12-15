@@ -1,0 +1,65 @@
+---
+# AAP: Administration -> Credential Types. Created by "Storage Toolkit | Admin | Bootstrap".
+# Name: Storage Toolkit | Fabric B
+# One SAN fabric (Brocade FOS REST API). Usually created by "Storage Toolkit | Fabrics | Onboard".
+# Fabric A and Fabric B are separate types only so that one template can hold both.
+fields:
+  - id: address
+    type: string
+    label: Switch address
+    help_text: Management IP address or FQDN of a switch in this fabric (FOS REST API).
+  - id: username
+    type: string
+    label: Username
+  - id: password
+    type: string
+    label: Password
+    secret: true
+  - id: https
+    type: string
+    label: Connection
+    choices: ["self", "true", "false"]
+    default: "self"
+    help_text: "self = HTTPS without certificate check, true = HTTPS with certificate check, false = HTTP."
+  - id: vfid
+    type: string
+    label: Virtual Fabric ID
+    help_text: Empty when Virtual Fabrics are not used. Otherwise the FID of the logical switch for this fabric.
+  - id: fabric_name
+    type: string
+    label: Fabric name
+    help_text: Set by Onboard from the switch (fabric name, or the effective zoning config name).
+  - id: fabric_wwn
+    type: string
+    label: Principal switch WWN
+    help_text: Set by Onboard; identifies the fabric.
+  - id: config_name
+    type: string
+    label: Zoning config
+    help_text: Config that zoning changes go into and that is enabled. Empty = the fabric's effective config.
+  - id: zoning_mode
+    type: string
+    label: Zoning mode
+    choices: ["Peer", "Standard"]
+    default: "Peer"
+  - id: host_alias_template
+    type: string
+    label: Host alias name
+    default: "{server}_{hba}"
+  - id: storage_alias_template
+    type: string
+    label: Storage alias name
+    default: "{model}_{serial}_{port}"
+  - id: zone_template_standard
+    type: string
+    label: Zone name (Standard)
+    default: "{host_alias}__{storage_alias}"
+  - id: zone_template_peer
+    type: string
+    label: Zone name (Peer)
+    default: "PZ_{storage_alias}"
+required:
+  - address
+  - username
+  - password
+  - https

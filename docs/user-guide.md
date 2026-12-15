@@ -19,6 +19,10 @@ Run **`Storage Toolkit | Arrays | Onboard`**: address, username, password. It lo
 
 Check a credential any time with **`Storage Toolkit | Admin | Validate Array Credentials`** (read-only).
 
+## 2b. Onboard each SAN fabric (optional)
+
+Run **`Storage Toolkit | Fabrics | Onboard`** once per fabric (Fabric A, Fabric B): switch address and login, optional Virtual Fabric ID, zoning mode and name templates. It only reads the switch. Fabrics will let the toolkit place WWNs from the nameserver and zone servers (coming next).
+
 ## 3. Add servers
 
 | Way | When |
@@ -87,4 +91,4 @@ Each array REST call takes about half a second and the collection makes several 
 
 ## Things that are not there yet
 
-FC-NVMe and iSCSI attach, detaching or deleting volumes, editing or removing servers from a template, SAN switch onboarding (nameserver placement), host path checks, per-server templates.
+FC-NVMe and iSCSI attach, detaching or deleting volumes, editing or removing servers from a template, nameserver placement and zoning (fabrics can already be onboarded), host path checks, per-server templates.

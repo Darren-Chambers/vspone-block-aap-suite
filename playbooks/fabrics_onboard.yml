@@ -1,0 +1,133 @@
+---
+# Job template: Storage Toolkit | Fabrics | Onboard
+# Survey:       surveys/fabrics_onboard.json (the password question is of type Password, stored encrypted)
+# Credentials:  Red Hat Ansible Automation Platform (needs to create credentials in the organization)
+#
+# Logs in to a switch of one SAN fabric over the FOS REST API (brocade.fos), reads the fabric's
+# principal switch, name, effective zoning config and nameserver, and stores a
+# "Storage Toolkit | Fabric A/B" credential with the login, zoning mode and name templates.
+# Reads only: nothing is changed on the switch. Dry run by default.
+
+- name: Storage Toolkit | Fabrics | Onboard
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/aap_api.yml
+  module_defaults:
+    aap_api:
+      base_url: "{{ aap_api_base }}"
+      username: "{{ omit if (aap_api_token | trim) else (aap_api_username | trim) }}"
+      password: "{{ omit if (aap_api_token | trim) else aap_api_password }}"
+      token: "{{ (aap_api_token | trim) or omit }}"
+      validate_certs: "{{ aap_api_validate_certs }}"
+  vars:
+    fab_https_value: >-
+      {{ {'HTTPS without certificate check': 'self', 'HTTPS with certificate check': 'true', 'HTTP': 'false'}
+         [fab_https | default('HTTPS without certificate check')] }}
+    fab_vfid_value: "{{ fab_vfid | default('') | trim }}"
+    fab_templates:
+      host_alias: "{{ fab_host_alias | default('') | trim }}"
+      storage_alias: "{{ fab_storage_alias | default('') | trim }}"
+      zone_standard: "{{ fab_zone_standard | default('') | trim }}"
+      zone_peer: "{{ fab_zone_peer | default('') | trim }}"
+
+  tasks:
+    - name: Check the survey answers
+      ansible.builtin.assert:
+        that:
+          - fab_address | default('') | trim | length > 0
+          - fab_username | default('') | trim | length > 0
+          - fab_password | default('') | length > 0
+          - fab_vfid_value == '' or fab_vfid_value is match('^[0-9]{1,3}$')
+        fail_msg: Switch address, username and password are required; the VF ID must be empty or a number.
+        quiet: true
+
+    - name: Check the name templates
+      ansible.builtin.fail:
+        msg: "{{ ['Nothing was stored:'] + (fab_templates | vsp_fabric_template_errors) }}"
+      when: (fab_templates | vsp_fabric_template_errors) | length > 0
+
+    - name: Read the fabric
+      tags: [fabric_check]
+      vars:
+        fab_login:
+          fos_ip_addr: "{{ fab_address | trim }}"
+          fos_user_name: "{{ fab_username | trim }}"
+          fos_password: "{{ fab_password }}"
+          https: "{{ fab_https_value }}"
+      block:
+        - name: Read the fabric's switches
+          brocade.fos.brocade_list_obj_facts:
+            credential: "{{ fab_login }}"
+            vfid: "{{ fab_vfid_value | vsp_fos_vfid }}"
+            module_name: brocade_fabric
+            list_name: fabric_switch
+          register: fab_switches
+
+        - name: Read the zoning configuration
+          brocade.fos.brocade_facts:
+            credential: "{{ fab_login }}"
+            vfid: "{{ fab_vfid_value | vsp_fos_vfid }}"
+            gather_subset: [brocade_zoning]
+          register: fab_zoning
+
+        - name: Read the nameserver
+          brocade.fos.brocade_list_obj_facts:
+            credential: "{{ fab_login }}"
+            vfid: "{{ fab_vfid_value | vsp_fos_vfid }}"
+            module_name: brocade_name_server
+            list_name: fibrechannel_name_server
+          register: fab_ns
+
+        - name: Keep the fabric identity
+          ansible.builtin.set_fact:
+            fab_identity: >-
+              {{ fab_switches.ansible_facts.fabric_switch | default([])
+                 | vsp_fabric_identity(fab_zoning.ansible_facts.brocade_zoning | default({}),
+                                       fab_ns.ansible_facts.fibrechannel_name_server | default([])) }}
+
+    - name: Build the credential
+      ansible.builtin.set_fact:
+        fab_inputs: >-
+          {{ {'address': fab_address | trim, 'username': fab_username | trim, 'password': fab_password,
+              'https': fab_https_value, 'vfid': fab_vfid_value,
+              'fabric_name': fab_identity.fabric_name, 'fabric_wwn': fab_identity.fabric_wwn,
+              'config_name': fab_config | default('') | trim,
+              'zoning_mode': fab_zoning_mode | default('Peer'),
+              'host_alias_template': fab_templates.host_alias, 'storage_alias_template': fab_templates.storage_alias,
+              'zone_template_standard': fab_templates.zone_standard, 'zone_template_peer': fab_templates.zone_peer} }}
+      no_log: true
+
+    - name: Create or update the fabric credential
+      ansible.builtin.include_role:
+        name: vsp_fabric_onboard
+        public: true
+      vars:
+        vsp_fabric_onboard_identity: "{{ fab_identity }}"
+        vsp_fabric_onboard_inputs: "{{ fab_inputs }}"
+        vsp_fabric_onboard_name: "{{ fab_credential_name | default('') | trim }}"
+        vsp_fabric_onboard_slot: "{{ 'B' if (fab_slot | default('Fabric A')) == 'Fabric B' else 'A' }}"
+        vsp_fabric_onboard_on_existing: "{{ 'update' if (fab_on_existing | default('')) is search('Update') else 'fail' }}"
+        vsp_fabric_onboard_apply: "{{ (fab_run_mode | default('Dry run')) == 'Apply' }}"
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          {{ [('APPLY' if (fab_run_mode | default('Dry run')) == 'Apply' else 'DRY RUN') ~ ': '
+              ~ (('update ' ~ vsp_fabric_onboard_existing.name) if vsp_fabric_onboard_existing | length > 0
+                 else ('create ' ~ vsp_fabric_onboard_cred_name))
+              ~ ' (' ~ vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot] ~ ')',
+              'Fabric ' ~ fab_identity.fabric_name ~ ': principal switch ' ~ fab_identity.principal_switch
+                ~ ' (' ~ fab_identity.fabric_wwn ~ '), ' ~ fab_identity.switches ~ ' switch(es), login OK'
+                ~ ((', VF ' ~ fab_vfid_value) if fab_vfid_value else ''),
+              'Zoning: effective config ' ~ (fab_identity.effective_config or 'none')
+                ~ ', changes go into ' ~ ((fab_config | default('') | trim) or fab_identity.effective_config or '(none yet)')
+                ~ ', mode ' ~ (fab_zoning_mode | default('Peer')),
+              'Nameserver: ' ~ fab_identity.devices ~ ' device(s) logged in (' ~ fab_identity.targets ~ ' targets, '
+                ~ fab_identity.initiators ~ ' initiators)']
+             + ((fab_templates | vsp_fabric_sample_names) | dict2items | map(attribute='value') | list
+                | zip(['Example host alias:   ', 'Example storage alias:', 'Example zone (Standard):', 'Example zone (Peer):'])
+                | map('reverse') | map('join', ' ') | list)
+             + (['Stored in AAP; the password is encrypted in the credential.'] if (fab_run_mode | default('Dry run')) == 'Apply'
+                else ['Dry run only: nothing was stored. Run again with Apply.']) }}

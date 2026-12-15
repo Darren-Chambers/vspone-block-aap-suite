@@ -1,0 +1,167 @@
+{
+  "name": "Storage Toolkit | Fabrics | Onboard",
+  "description": "Connects to a SAN fabric (Brocade FOS), reads its identity and stores a fabric credential in AAP.",
+  "spec": [
+    {
+      "question_name": "Switch address",
+      "question_description": "Management IP address or FQDN of a switch in this fabric (FOS REST API).",
+      "variable": "fab_address",
+      "type": "text",
+      "required": true,
+      "default": "",
+      "min": 1,
+      "max": 253
+    },
+    {
+      "question_name": "Username",
+      "question_description": "Switch user for the toolkit. Read access is enough for nameserver placement; zoning needs a zoning admin role.",
+      "variable": "fab_username",
+      "type": "text",
+      "required": true,
+      "default": "",
+      "min": 1,
+      "max": 128
+    },
+    {
+      "question_name": "Password",
+      "question_description": "Stored encrypted in the AAP credential; never shown in job output.",
+      "variable": "fab_password",
+      "type": "password",
+      "required": true,
+      "default": "",
+      "min": 1,
+      "max": 256
+    },
+    {
+      "question_name": "Connection",
+      "question_description": "",
+      "variable": "fab_https",
+      "type": "multiplechoice",
+      "required": true,
+      "default": "HTTPS without certificate check",
+      "choices": [
+        "HTTPS without certificate check",
+        "HTTPS with certificate check",
+        "HTTP"
+      ]
+    },
+    {
+      "question_name": "Virtual Fabric ID (optional)",
+      "question_description": "Empty when Virtual Fabrics are not used. Otherwise the FID of the logical switch for this fabric.",
+      "variable": "fab_vfid",
+      "type": "text",
+      "required": false,
+      "default": "",
+      "min": 0,
+      "max": 3
+    },
+    {
+      "question_name": "Fabric slot",
+      "question_description": "Fabric A is zoned first, Fabric B after the delay.",
+      "variable": "fab_slot",
+      "type": "multiplechoice",
+      "required": true,
+      "default": "Fabric A",
+      "choices": [
+        "Fabric A",
+        "Fabric B"
+      ]
+    },
+    {
+      "question_name": "Zoning config (optional)",
+      "question_description": "Config that zoning changes go into and that is enabled. Empty = the fabric's effective config.",
+      "variable": "fab_config",
+      "type": "text",
+      "required": false,
+      "default": "",
+      "min": 0,
+      "max": 64
+    },
+    {
+      "question_name": "Zoning mode",
+      "question_description": "Peer: one peer zone per storage port (storage port principal, hosts as members). Standard: one zone per host HBA and storage port.",
+      "variable": "fab_zoning_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "default": "Peer",
+      "choices": [
+        "Peer",
+        "Standard"
+      ]
+    },
+    {
+      "question_name": "Host alias name",
+      "question_description": "Tokens: {server} {hba} {wwn} {fabric}. {hba} is the Linux FC host name when known, else the WWN nickname without the server name.",
+      "variable": "fab_host_alias",
+      "type": "text",
+      "required": true,
+      "default": "{server}_{hba}",
+      "min": 1,
+      "max": 128
+    },
+    {
+      "question_name": "Storage alias name",
+      "question_description": "Tokens: {model} (B28) {serial} {port} (CL7D) {port_dash} (CL7-D) {fabric}.",
+      "variable": "fab_storage_alias",
+      "type": "text",
+      "required": true,
+      "default": "{model}_{serial}_{port}",
+      "min": 1,
+      "max": 128
+    },
+    {
+      "question_name": "Zone name (Standard)",
+      "question_description": "Tokens: {host_alias} {storage_alias} and the alias tokens.",
+      "variable": "fab_zone_standard",
+      "type": "text",
+      "required": true,
+      "default": "{host_alias}__{storage_alias}",
+      "min": 1,
+      "max": 128
+    },
+    {
+      "question_name": "Zone name (Peer)",
+      "question_description": "Tokens: {storage_alias} and the storage alias tokens.",
+      "variable": "fab_zone_peer",
+      "type": "text",
+      "required": true,
+      "default": "PZ_{storage_alias}",
+      "min": 1,
+      "max": 128
+    },
+    {
+      "question_name": "Credential name (optional)",
+      "question_description": "Empty = 'Storage Toolkit | Fabric <fabric name>'.",
+      "variable": "fab_credential_name",
+      "type": "text",
+      "required": false,
+      "default": "",
+      "min": 0,
+      "max": 128
+    },
+    {
+      "question_name": "If the fabric is already onboarded",
+      "question_description": "",
+      "variable": "fab_on_existing",
+      "type": "multiplechoice",
+      "required": true,
+      "default": "Fail if it exists",
+      "choices": [
+        "Fail if it exists",
+        "Update if it exists"
+      ]
+    },
+    {
+      "question_name": "Run mode",
+      "question_description": "Dry run logs in and shows what would be stored; nothing is changed on the switch either way.",
+      "variable": "fab_run_mode",
+      "type": "multiplechoice",
+      "required": true,
+      "default": "Dry run",
+      "choices": [
+        "Dry run",
+        "Apply"
+      ]
+    }
+  ]
+}

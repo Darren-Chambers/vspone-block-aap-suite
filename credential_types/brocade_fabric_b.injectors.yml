@@ -1,0 +1,16 @@
+---
+# Paste into "Injector configuration" for: Storage Toolkit | Fabric B
+extra_vars:
+  vsp_fabric_b_address: "{{ address }}"
+  vsp_fabric_b_username: "{{ username }}"
+  vsp_fabric_b_password: "{{ password }}"
+  vsp_fabric_b_https: "{{ https }}"
+  vsp_fabric_b_vfid: "{{ vfid }}"
+  vsp_fabric_b_name: "{{ fabric_name }}"
+  vsp_fabric_b_wwn: "{{ fabric_wwn }}"
+  vsp_fabric_b_config: "{{ config_name }}"
+  vsp_fabric_b_zoning_mode: "{{ zoning_mode }}"
+  vsp_fabric_b_host_alias_template: "{{ host_alias_template }}"
+  vsp_fabric_b_storage_alias_template: "{{ storage_alias_template }}"
+  vsp_fabric_b_zone_template_standard: "{{ zone_template_standard }}"
+  vsp_fabric_b_zone_template_peer: "{{ zone_template_peer }}"

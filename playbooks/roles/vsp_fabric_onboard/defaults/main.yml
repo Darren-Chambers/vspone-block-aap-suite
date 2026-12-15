@@ -1,0 +1,12 @@
+---
+# Set by playbooks/fabrics_onboard.yml
+vsp_fabric_onboard_identity: {}       # vsp_fabric_identity: fabric_name, fabric_wwn, ...
+vsp_fabric_onboard_inputs: {}         # credential inputs (address, username, password, https, vfid, templates...)
+vsp_fabric_onboard_name: ""           # empty = "Storage Toolkit | Fabric <fabric name>"
+vsp_fabric_onboard_slot: A            # A | B
+vsp_fabric_onboard_on_existing: fail  # fail | update
+vsp_fabric_onboard_apply: false       # false = dry run
+
+vsp_fabric_onboard_type_names:
+  A: "Storage Toolkit | Fabric A"
+  B: "Storage Toolkit | Fabric B"

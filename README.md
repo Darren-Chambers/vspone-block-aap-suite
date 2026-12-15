@@ -14,6 +14,7 @@ Ready-made **Red Hat Ansible Automation Platform (AAP)** job templates for **Hit
 | `Storage Toolkit \| Admin \| Validate Array Credentials` | Connects to each array and checks its serial matches the credential (read-only) | Storage Toolkit \| Array Primary (+ Secondary) |
 | `Storage Toolkit \| Admin \| Check Environment` | Read-only: Ansible, Python and collection versions in the execution environment the toolkit runs in | none |
 | `Storage Toolkit \| Arrays \| Onboard` | Logs in to an array, reads its serial and model, and stores it as an array credential (password encrypted) | Red Hat Ansible Automation Platform |
+| `Storage Toolkit \| Fabrics \| Onboard` | Logs in to a SAN fabric (Brocade FOS), reads it and stores it as a Fabric A/B credential with zoning mode and name templates | Red Hat Ansible Automation Platform |
 | `Storage Toolkit \| Arrays \| Refresh` | Updates one array's Create and Attach template (servers, pools, ports). Runs by itself after Apply, Import, Register and Onboard | Red Hat AAP + the array (picked at launch) |
 | `Storage Toolkit \| Volumes \| Create and Attach \| <array>` | Creates volumes and presents them over FC to servers or server groups, with LUN ID alignment; one per array, made by Refresh | the array + Red Hat AAP |
 | `Storage Toolkit \| Servers \| Register` | Registers or updates one server (FC, iSCSI and FC-NVMe on one record) | Red Hat Ansible Automation Platform |

@@ -13,7 +13,7 @@ MOCK_PID=$!
 trap 'kill $MOCK_PID 2>/dev/null; rm -rf "$WORK"' EXIT
 sleep 1
 
-export CONTROLLER_HOST="http://127.0.0.1:$PORT" CONTROLLER_USERNAME=ci CONTROLLER_PASSWORD=ci CONTROLLER_VERIFY_SSL=false
+export CONTROLLER_HOST="http://127.0.0.1:$PORT" CONTROLLER_USERNAME=ci CONTROLLER_PASSWORD=Mock-AAP-pw-0451 CONTROLLER_VERIFY_SSL=false
 cd "$ROOT/playbooks"
 
 vars_for() {  # $1 example file, $2 run mode, $3 on_existing -> extra-vars file
@@ -40,13 +40,13 @@ expect() {  # $1 description, $2 expected text, rest: ansible-playbook args
 CLI=(-e "bootstrap_project='Storage Toolkit'" -e "bootstrap_aap_credential='Storage Toolkit | AAP access'")
 API="$CONTROLLER_HOST/api/controller/v2"
 expect "bootstrap dry run plans everything" "create job template Storage Toolkit | Servers | Register" admin_bootstrap.yml "${CLI[@]}"
-expect "bootstrap apply (command line)"     "APPLY: 10 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
-expect "bootstrap in AAP is idempotent"     "0 to create or update, 10 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+expect "bootstrap apply (command line)"     "APPLY: 13 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
+expect "bootstrap in AAP is idempotent"     "0 to create or update, 13 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 python3 - "$API" <<'PYEOF'
 import json, sys, urllib.request, base64
 api = sys.argv[1]
-auth = {"Authorization": "Basic " + base64.b64encode(b"ci:ci").decode()}
+auth = {"Authorization": "Basic " + base64.b64encode(b"ci:Mock-AAP-pw-0451").decode()}
 def get(path):
     return json.load(urllib.request.urlopen(urllib.request.Request(api + path, headers=auth)))
 jts = {j["name"]: j for j in get("/job_templates/?page_size=50")["results"]}
@@ -61,14 +61,14 @@ assert get("/job_templates/%d/credentials/" % val["id"])["count"] == 0
 print("PASS  bootstrap created templates, surveys, credentials and labels")
 PYEOF
 
-REG_ID=$(python3 -c "import json,urllib.request,base64,sys;h={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode()};r=json.load(urllib.request.urlopen(urllib.request.Request('$API/job_templates/?name=Storage%20Toolkit%20%7C%20Servers%20%7C%20Register',headers=h)));print(r['results'][0]['id'])")
-python3 -c "import urllib.request,base64,json;urllib.request.urlopen(urllib.request.Request('$API/job_templates/$REG_ID/',data=json.dumps({'description':'edited by hand','playbook':'wrong.yml'}).encode(),method='PATCH',headers={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode(),'Content-Type':'application/json'}))"
+REG_ID=$(python3 -c "import json,urllib.request,base64,sys;h={'Authorization':'Basic '+base64.b64encode(b'ci:Mock-AAP-pw-0451').decode()};r=json.load(urllib.request.urlopen(urllib.request.Request('$API/job_templates/?name=Storage%20Toolkit%20%7C%20Servers%20%7C%20Register',headers=h)));print(r['results'][0]['id'])")
+python3 -c "import urllib.request,base64,json;urllib.request.urlopen(urllib.request.Request('$API/job_templates/$REG_ID/',data=json.dumps({'description':'edited by hand','playbook':'wrong.yml'}).encode(),method='PATCH',headers={'Authorization':'Basic '+base64.b64encode(b'ci:Mock-AAP-pw-0451').decode(),'Content-Type':'application/json'}))"
 expect "bootstrap repairs drift"            "update job template Storage Toolkit | Servers | Register (description, playbook)" \
   admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 # A credential type that is in use cannot have its inputs changed: expect a warning, not a failure.
-CT_ID=$(python3 -c "import json,urllib.request,base64;h={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode()};r=json.load(urllib.request.urlopen(urllib.request.Request('$API/credential_types/?name=Storage%20Toolkit%20%7C%20Array%20Primary',headers=h)));print(r['results'][0]['id'])")
-python3 -c "import urllib.request,base64,json;urllib.request.urlopen(urllib.request.Request('$API/credentials/',data=json.dumps({'name':'array1','credential_type':$CT_ID,'organization':1}).encode(),method='POST',headers={'Authorization':'Basic '+base64.b64encode(b'ci:ci').decode(),'Content-Type':'application/json'}))"
+CT_ID=$(python3 -c "import json,urllib.request,base64;h={'Authorization':'Basic '+base64.b64encode(b'ci:Mock-AAP-pw-0451').decode()};r=json.load(urllib.request.urlopen(urllib.request.Request('$API/credential_types/?name=Storage%20Toolkit%20%7C%20Array%20Primary',headers=h)));print(r['results'][0]['id'])")
+python3 -c "import urllib.request,base64,json;urllib.request.urlopen(urllib.request.Request('$API/credentials/',data=json.dumps({'name':'array1','credential_type':$CT_ID,'organization':1}).encode(),method='POST',headers={'Authorization':'Basic '+base64.b64encode(b'ci:Mock-AAP-pw-0451').decode(),'Content-Type':'application/json'}))"
 cp -r "$ROOT" "$WORK/repo"
 sed -i 's/label: Array address/label: Array management address/' "$WORK/repo/credential_types/vsp_one_block_primary.inputs.yml"
 expect "in-use credential type only warns"  "WARNING credential type Storage Toolkit | Array Primary differs (inputs)" \
@@ -82,7 +82,7 @@ expect "onboard apply creates credential"   'APPLY: create Storage Toolkit | VSP
 python3 - "$API" <<'PYEOF'
 import json, sys, urllib.request, base64
 api = sys.argv[1]
-auth = {"Authorization": "Basic " + base64.b64encode(b"ci:ci").decode()}
+auth = {"Authorization": "Basic " + base64.b64encode(b"ci:Mock-AAP-pw-0451").decode()}
 creds = json.load(urllib.request.urlopen(urllib.request.Request(api + "/credentials/?name=Storage%20Toolkit%20%7C%20VSP%20One%20B28%20810045", headers=auth)))["results"]
 assert len(creds) == 1, creds
 c = creds[0]
@@ -105,6 +105,21 @@ echo "PASS  password never appears in job output"
 
 expect "bootstrap refreshes every array"     "Refresh templates: " admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 expect "no duplicate refreshes"             "already on the way)" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+
+# ---------- Fabrics | Onboard (switch reads skipped: identity supplied) ----------
+FAB=(fabrics_onboard.yml --skip-tags fabric_check -e awx_job_id=500 -e fab_address=192.0.2.70 -e fab_username=u
+     -e fab_password=SECRET-fab-pw -e '{"fab_identity": {"fabric_name": "CoE_FabX", "fabric_wwn": "10:00:00:00:00:00:00:a1",
+     "principal_switch": "sw-x1", "switches": 2, "effective_config": "CoE_FabX", "devices": 12, "targets": 4, "initiators": 8}}')
+expect "fabric onboard dry run"             "DRY RUN: create Storage Toolkit | Fabric CoE_FabX (Storage Toolkit | Fabric A)" "${FAB[@]}"
+expect "fabric onboard shows example names" "Example zone (Peer): PZ_B28_810045_CL7D" "${FAB[@]}"
+expect "fabric onboard checks templates"    "unknown token(s) {host}" "${FAB[@]}" -e 'fab_host_alias={host}_{hba}'
+expect "fabric onboard apply"               "APPLY: create Storage Toolkit | Fabric CoE_FabX" "${FAB[@]}" -e fab_run_mode=Apply
+expect "fabric onboard refuses a duplicate" "already has the credential" "${FAB[@]}" -e fab_run_mode=Apply
+expect "fabric keeps its slot"              "This fabric is onboarded as" "${FAB[@]}" -e fab_run_mode=Apply -e "fab_on_existing='Update if it exists'" -e "fab_slot='Fabric B'"
+expect "fabric onboard updates on request"  "APPLY: update Storage Toolkit | Fabric CoE_FabX" "${FAB[@]}" -e fab_run_mode=Apply -e "fab_on_existing='Update if it exists'"
+out="$(ansible-playbook "${FAB[@]}" -e fab_run_mode=Apply -e "fab_on_existing='Update if it exists'" -vvv 2>&1 || true)"
+if grep -q "SECRET-fab-pw" <<<"$out"; then echo "FAIL  fabric password appears in job output"; exit 1; fi
+echo "PASS  fabric password never appears in job output"
 
 # ---------- Arrays | Refresh and Volumes | Create and Attach (array reads skipped: facts supplied) ----------
 INV=(-i "$ROOT/tests/integration/inventory.yml")

@@ -14,6 +14,14 @@ credential_types:
     description: "Hitachi VSP One Block array, secondary role (vspone-block-aap-suite)"
     inputs: credential_types/vsp_one_block_secondary.inputs.yml
     injectors: credential_types/vsp_one_block_secondary.injectors.yml
+  - name: "Storage Toolkit | Fabric A"
+    description: "SAN fabric A, Brocade FOS REST API (vspone-block-aap-suite)"
+    inputs: credential_types/brocade_fabric_a.inputs.yml
+    injectors: credential_types/brocade_fabric_a.injectors.yml
+  - name: "Storage Toolkit | Fabric B"
+    description: "SAN fabric B, Brocade FOS REST API (vspone-block-aap-suite)"
+    inputs: credential_types/brocade_fabric_b.inputs.yml
+    injectors: credential_types/brocade_fabric_b.injectors.yml
 
 inventories:
   - name: "Storage Toolkit | Servers"
@@ -41,6 +49,12 @@ job_templates:
     description: "Log in to an array, read its serial, and store it as an array credential"
     playbook: playbooks/arrays_onboard.yml
     survey: surveys/arrays_onboard.json
+    aap_credential: true
+
+  - name: "Storage Toolkit | Fabrics | Onboard"
+    description: "Log in to a SAN fabric (Brocade FOS), read its identity and store it as a fabric credential"
+    playbook: playbooks/fabrics_onboard.yml
+    survey: surveys/fabrics_onboard.json
     aap_credential: true
 
   - name: "Storage Toolkit | Arrays | Refresh"

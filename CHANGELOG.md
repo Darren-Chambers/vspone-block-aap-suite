@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. Versions follow [Semantic
 - AAP API request bodies now send ids as integers on ansible-core 2.16 (AAP 2.5 execution environments); CI tests on 2.16 and latest.
 
 ### Added
+- `Storage Toolkit | Fabrics | Onboard` and the credential types `Storage Toolkit | Fabric A/B`: SAN fabric login (FOS REST, optional Virtual Fabric ID), zoning mode (Peer/Standard) and zone/alias name templates; read-only on the switch.
 - `brocade.fos` 3.0.0 added to `collections/requirements.yml` for the coming SAN switch templates.
 - `Storage Toolkit | Admin | Check Environment`: shows the Ansible, Python and collection versions (Hitachi, Brocade) the toolkit's jobs run with.
 - Background jobs are waited for quietly (one line per job instead of "FAILED - RETRYING" polling lines); read-only steps no longer show as changed; host group steps are named after their ports.

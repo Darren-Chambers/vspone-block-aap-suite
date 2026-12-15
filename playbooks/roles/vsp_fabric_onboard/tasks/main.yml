@@ -1,0 +1,108 @@
+---
+- name: Check the fabric was read
+  ansible.builtin.assert:
+    that:
+      - vsp_fabric_onboard_identity.fabric_wwn | default('') | length > 0
+      - vsp_fabric_onboard_slot in vsp_fabric_onboard_type_names
+    fail_msg: The fabric's principal switch could not be read, so nothing was stored.
+    quiet: true
+
+- name: Work out organisation and AAP credential from this job
+  ansible.builtin.include_role:
+    name: toolkit_bootstrap
+    tasks_from: context
+
+- name: Look up both fabric credential types
+  aap_api:
+    all_pages: true
+    path: "/credential_types/?name__in={{ vsp_fabric_onboard_type_names.values() | join(',') | urlencode }}"
+  register: vsp_fabric_onboard_api
+
+- name: Keep the credential types
+  ansible.builtin.set_fact:
+    vsp_fabric_onboard_types: >-
+      {{ vsp_fabric_onboard_api['items'] | selectattr('name', 'in', vsp_fabric_onboard_type_names.values() | list) | list }}
+
+- name: Check the credential types exist
+  ansible.builtin.assert:
+    that: vsp_fabric_onboard_types | length == 2
+    fail_msg: "Credential types 'Storage Toolkit | Fabric A/B' not found. Run 'Storage Toolkit | Admin | Bootstrap' first."
+    quiet: true
+
+- name: Read existing fabric credentials
+  aap_api:
+    all_pages: true
+    path: "/credentials/?credential_type__in={{ vsp_fabric_onboard_types | map(attribute='id') | join(',') }}"
+  register: vsp_fabric_onboard_api
+
+- name: Plan
+  ansible.builtin.set_fact:
+    vsp_fabric_onboard_type_id: >-
+      {{ (vsp_fabric_onboard_types | selectattr('name', 'equalto', vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot]) | first).id }}
+    vsp_fabric_onboard_same: >-
+      {{ vsp_fabric_onboard_api['items'] | selectattr('inputs.fabric_wwn', 'defined')
+         | selectattr('inputs.fabric_wwn', 'equalto', vsp_fabric_onboard_identity.fabric_wwn) | list }}
+    vsp_fabric_onboard_cred_name: >-
+      {{ vsp_fabric_onboard_name if vsp_fabric_onboard_name | length > 0 else
+         'Storage Toolkit | Fabric ' ~ vsp_fabric_onboard_identity.fabric_name }}
+    vsp_fabric_onboard_slot_taken: >-
+      {{ vsp_fabric_onboard_api['items'] | rejectattr('inputs.fabric_wwn', 'equalto', vsp_fabric_onboard_identity.fabric_wwn)
+         | map(attribute='credential_type') | select('equalto', (vsp_fabric_onboard_types
+         | selectattr('name', 'equalto', vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot]) | first).id) | list | length > 0 }}
+
+- name: Keep the existing credential
+  ansible.builtin.set_fact:
+    vsp_fabric_onboard_existing: "{{ vsp_fabric_onboard_same[0] if vsp_fabric_onboard_same | length > 0 else {} }}"
+
+- name: Stop if the fabric is already onboarded
+  ansible.builtin.fail:
+    msg: >-
+      This fabric already has the credential {{ vsp_fabric_onboard_existing.name | to_json }}.
+      Choose 'Update if it exists' to change it.
+  when:
+    - vsp_fabric_onboard_existing | length > 0
+    - vsp_fabric_onboard_on_existing != 'update'
+
+- name: Stop if the existing credential is in the other slot
+  ansible.builtin.fail:
+    msg: >-
+      This fabric is onboarded as {{ (vsp_fabric_onboard_types | selectattr('id', 'equalto', vsp_fabric_onboard_existing.credential_type)
+      | first).name | to_json }}. Choose that slot, or delete the credential first.
+  when:
+    - vsp_fabric_onboard_existing | length > 0
+    - vsp_fabric_onboard_existing.credential_type | int != vsp_fabric_onboard_type_id | int
+
+- name: Warn when another fabric already uses this slot
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: another fabric is already onboarded as {{ vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot] }}.
+      Templates take one Fabric A and one Fabric B credential; pick the pair at launch.
+  when:
+    - vsp_fabric_onboard_existing | length == 0
+    - vsp_fabric_onboard_slot_taken | bool
+
+- name: Create the credential
+  aap_api:
+    method: POST
+    path: /credentials/
+    body: >-
+      {{ {'name': vsp_fabric_onboard_cred_name,
+          'description': 'SAN fabric ' ~ vsp_fabric_onboard_identity.fabric_name ~ ', principal switch '
+                         ~ vsp_fabric_onboard_identity.principal_switch ~ ' (onboarded by the Storage Toolkit)',
+          'organization': toolkit_bootstrap_org_id | int, 'credential_type': vsp_fabric_onboard_type_id | int,
+          'inputs': vsp_fabric_onboard_inputs} }}
+  register: vsp_fabric_onboard_created
+  no_log: true
+  when:
+    - vsp_fabric_onboard_apply | bool
+    - vsp_fabric_onboard_existing | length == 0
+
+- name: Update the credential
+  aap_api:
+    method: PATCH
+    path: "/credentials/{{ vsp_fabric_onboard_existing.id }}/"
+    body: "{{ {'inputs': vsp_fabric_onboard_inputs} }}"
+  no_log: true
+  when:
+    - vsp_fabric_onboard_apply | bool
+    - vsp_fabric_onboard_existing | length > 0
