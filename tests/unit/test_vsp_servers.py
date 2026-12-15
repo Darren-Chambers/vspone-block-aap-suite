@@ -188,17 +188,17 @@ def test_example_files_parse_cleanly():
         assert result["servers"], name
 
 
-def test_allowed_ports_and_fabric_names_columns():
+def test_allowed_ports_column():
     result = vs.parse_servers(
-        "name,osType,wwns,wwnsUserDefinedNames,wwnsAllowedPorts,fabricNames\n"
+        "name,osType,wwns,wwnsUserDefinedNames,wwnsAllowedPorts\n"
         'Zurich,LINUX,"20:00:00:00:aa:bb:b1:01,20:00:00:00:aa:bb:b1:02","Z-HBA1,Z-HBA2",'
-        '"CL1-A cl3-a,810045:CL2-A","FabA,FabB"\n'
-        'Geneva,LINUX,"20:00:00:00:aa:bb:b2:01,20:00:00:00:aa:bb:b2:02",,",CL2-B",\n')
+        '"CL1-A cl3-a,810045:CL2-A"\n'
+        'Geneva,LINUX,"20:00:00:00:aa:bb:b2:01,20:00:00:00:aa:bb:b2:02",,",CL2-B"\n')
     servers, errors = result["servers"], result["errors"]
     assert errors == []
     zurich = servers[0]["connectivity"]["fc"]["wwns"]
-    assert zurich[0] == {"wwn": "20:00:00:00:aa:bb:b1:01", "nickname": "Z-HBA1", "allowed_ports": ["CL1-A", "CL3-A"], "fabric": "FabA"}
-    assert zurich[1]["allowed_ports"] == ["810045:CL2-A"] and zurich[1]["fabric"] == "FabB"
+    assert zurich[0] == {"wwn": "20:00:00:00:aa:bb:b1:01", "nickname": "Z-HBA1", "allowed_ports": ["CL1-A", "CL3-A"]}
+    assert zurich[1]["allowed_ports"] == ["810045:CL2-A"]
     geneva = servers[1]["connectivity"]["fc"]["wwns"]
     assert "allowed_ports" not in geneva[0] and geneva[1]["allowed_ports"] == ["CL2-B"]
 
@@ -208,9 +208,9 @@ def test_allowed_ports_errors_and_register_lines():
     assert any("invalid allowed port 'port1'" in e for e in errors)
     assert any("wwnsAllowedPorts has 2 entries but wwns has 1" in e for e in errors)
     result = vs.normalise_servers([{"name": "Y", "osType": "LINUX",
-                                   "wwnLines": "20:00:00:00:aa:bb:b4:01, Y-HBA1, CL1-A, FabA\n20:00:00:00:aa:bb:b4:02"}])
+                                   "wwnLines": "20:00:00:00:aa:bb:b4:01, Y-HBA1, CL1-A CL3-A\n20:00:00:00:aa:bb:b4:02"}])
     servers, errors = result["servers"], result["errors"]
     assert errors == []
     assert servers[0]["connectivity"]["fc"]["wwns"] == [
-        {"wwn": "20:00:00:00:aa:bb:b4:01", "nickname": "Y-HBA1", "allowed_ports": ["CL1-A"], "fabric": "FabA"},
+        {"wwn": "20:00:00:00:aa:bb:b4:01", "nickname": "Y-HBA1", "allowed_ports": ["CL1-A", "CL3-A"]},
         {"wwn": "20:00:00:00:aa:bb:b4:02"}]

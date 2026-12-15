@@ -33,7 +33,7 @@
     },
     {
       "question_name": "FC WWNs (FC servers)",
-      "question_description": "One WWN per line: WWN, nickname, allowed ports, fabric (all but the WWN optional), e.g. 10:00:00:00:c9:12:34:56, app01-HBA1, CL1-A CL3-A, FabA",
+      "question_description": "One WWN per line: WWN, nickname, allowed ports (all but the WWN optional), e.g. 10:00:00:00:c9:12:34:56, app01-HBA1, CL1-A CL3-A",
       "variable": "srv_fc_wwns",
       "type": "textarea",
       "required": false,

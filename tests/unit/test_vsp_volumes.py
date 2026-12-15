@@ -78,11 +78,12 @@ def test_unaligned_luns_fill_each_host_group():
     assert luns == {"CL1-A": [2, 3], "CL2-A": [1, 3]}
 
 
-DUBLIN_FAB = dict(DUBLIN, wwns=[dict(DUBLIN["wwns"][0], fabric="FabA"), dict(DUBLIN["wwns"][1], fabric="FabB")])
-LAYOUT = {"serial": "810045", "port_fabrics": {"CL1-A": "FabA", "CL2-A": "FabB"}}
+DUBLIN_FAB = dict(DUBLIN, wwns=[dict(DUBLIN["wwns"][0], allowed_ports=["CL1-A"]),
+                                 dict(DUBLIN["wwns"][1], allowed_ports=["CL2-A"])])
+LAYOUT = {"serial": "810045"}
 
 
-def test_new_host_groups_place_wwns_by_declared_fabric():
+def test_new_host_groups_place_wwns_by_allowed_ports():
     plan = vv.attach_plan(answers(ports=["CL1-A", "CL2-A"]), [DUBLIN_FAB], POOLS, HGS, [20, 21], PORTS, LAYOUT)
     assert plan["errors"] == []
     created = {h["port"]: h for h in plan["host_groups_create"]}
@@ -206,22 +207,10 @@ def test_allowed_ports_without_chosen_ports():
     assert plan["errors"] == [] and {h["port"] for h in plan["host_groups_create"]} == {"CL1-A", "CL2-A"}
 
 
-def test_nameserver_places_and_beats_declared_fabric():
+def test_nameserver_places_each_wwn_in_its_fabric():
     plan = vv.attach_plan(answers(ports=["CL1-A", "CL2-A"]), [DUBLIN], POOLS, HGS, [20, 21], NS_PORTS, NS)
     assert plan["errors"] == []
     assert _ports(plan) == {"01": (["CL1-A"], "fabric FabA, nameserver"), "02": (["CL2-A"], "fabric FabB, nameserver")}
-
-
-def test_nameserver_disagreeing_with_declared_fabric_stops():
-    swapped = dict(DUBLIN, wwns=[dict(DUBLIN["wwns"][0], fabric="FabB"), dict(DUBLIN["wwns"][1], fabric="FabB")])
-    plan = vv.attach_plan(answers(ports=["CL1-A", "CL2-A"]), [swapped], POOLS, HGS, [20, 21], NS_PORTS, NS)
-    assert any("declared in fabric FabB but the nameserver shows it in FabA" in e for e in plan["errors"])
-
-
-def test_port_declared_and_observed_in_different_fabrics_stops():
-    placement = dict(NS, port_fabrics={"CL1-A": "FabB", "CL2-A": "FabB"})
-    plan = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], NS_PORTS, placement)
-    assert any("port CL1-A is declared in fabric FabB but the nameserver shows it in FabA" in e for e in plan["errors"])
 
 
 def test_allowed_port_outside_nameserver_fabric_stops():
@@ -230,50 +219,19 @@ def test_allowed_port_outside_nameserver_fabric_stops():
     assert any("allowed on CL2-A, which the nameserver shows outside its fabric FabA" in e for e in plan["errors"])
 
 
-def test_declared_fabric_with_no_chosen_port_in_it():
-    plan = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN_FAB], POOLS, HGS, [20, 21], PORTS, LAYOUT)
-    assert any("is declared in fabric FabB; no chosen port is in that fabric" in e for e in plan["errors"])
-
-
 def test_existing_host_group_missing_a_wwn_is_refused():
     plan = vv.attach_plan(answers(ports=["CL1-A"], fallback=True), [CORK], POOLS, HGS, [20, 21])
     assert any("does not contain 20000000AADDCA02" in e for e in plan["errors"])
 
 
 def test_existing_host_group_wins_over_other_rules():
-    cork = dict(CORK, wwns=[dict(w, fabric="FabB") for w in CORK["wwns"]])
+    cork = dict(CORK, wwns=[dict(w, allowed_ports=["CL3-B"]) for w in CORK["wwns"]])
     plan = vv.attach_plan(answers(), [cork], POOLS, HGS, [20, 21], PORTS, LAYOUT)
     assert plan["errors"] == []
     assert _ports(plan) == {"01": (["CL1-A"], "existing host group"), "02": (["CL2-A"], "existing host group")}
 
 
-def test_port_fabrics_odd_even_with_exceptions():
-    layout = {"mode": "odd_even", "fabric_1": "FabA", "fabric_2": "FabB", "exceptions": "cl5-a=FabB"}
-    result = vv.port_fabrics(["CL1-A", "CL2-A", "CL3-B", "CL4-B", "CL5-A", "CLA-A", "CLB-A"], layout)
-    assert result["errors"] == []
-    assert result["fabrics"] == {"CL1-A": "FabA", "CL2-A": "FabB", "CL3-B": "FabA", "CL4-B": "FabB",
-                                 "CL5-A": "FabB", "CLA-A": "FabB", "CLB-A": "FabA"}
-    assert vv.port_fabrics(["CL1-A"], {"mode": "none"}) == {"fabrics": {}, "errors": []}
-
-
-@pytest.mark.parametrize("layout, message", [
-    ({"mode": "odd_even", "fabric_1": "FabA", "fabric_2": "FabA"}, "must differ"),
-    ({"mode": "odd_even", "fabric_1": "", "fabric_2": "FabB"}, "fabric name ''"),
-    ({"mode": "odd_even", "fabric_1": "A", "fabric_2": "B", "exceptions": "CL5A=B"}, "port exception 'CL5A=B'"),
-])
-def test_port_fabrics_errors(layout, message):
-    assert any(message in e for e in vv.port_fabrics(["CL1-A"], layout)["errors"])
-
-
-def test_fabric_report_lists_fc_target_ports_by_fabric():
-    report = vv.fabric_report(PORTS, {"mode": "odd_even", "fabric_1": "FabA", "fabric_2": "FabB", "exceptions": "CL2-A=FabA"})
-    assert report["errors"] == []
-    assert report["lines"][1:] == ["  FabA: CL1-A CL2-A (exception)"]  # CL3-B is NVMe, CL5-A iSCSI
-    assert vv.fabric_report(PORTS, {"mode": "none"})["lines"] == ["Port fabric layout: not set"]
-
-
-def test_declared_fabric_skipped_without_array_layout():
-    stop = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN_FAB], POOLS, HGS, [20, 21], PORTS, {"serial": "810045"})
-    assert any("this array has no port fabric layout" in e for e in stop["errors"])
-    ok = vv.attach_plan(answers(ports=["CL1-A"], fallback=True), [DUBLIN_FAB], POOLS, HGS, [20, 21], PORTS, {"serial": "810045"})
-    assert ok["errors"] == [] and _ports(ok)["01"] == (["CL1-A"], "fallback: every chosen port")
+def test_no_placement_data_stops_with_a_hint():
+    plan = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], PORTS, LAYOUT)
+    assert any("Give it allowed ports on the server record, or tick 'Put it on every chosen port'" in e
+               for e in plan["errors"])

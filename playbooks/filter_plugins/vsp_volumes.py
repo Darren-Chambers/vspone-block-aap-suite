@@ -94,71 +94,6 @@ def _allowed_ports(item, serial):
     return ports
 
 
-FABRIC_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-PORT_ID_RE = re.compile(r"^CL([0-9A-G]{1,2})-[A-Z]$")
-LAYOUT_ODD_EVEN = "odd_even"
-
-
-def port_fabrics(port_ids, layout):
-    """Declared fabric of each port from an array's fabric layout.
-
-    layout: {mode: 'odd_even'|'none', fabric_1, fabric_2, exceptions: 'CL5-A=FabB CL6-A=FabA'}.
-    odd_even: odd clusters (CL1, CL3, ...) -> fabric_1, even clusters -> fabric_2; exceptions win.
-    Returns {fabrics: {port: fabric}, errors: [...]}.
-    """
-    layout = layout or {}
-    errors, fabrics = [], {}
-    mode = str(layout.get("mode") or "none")
-    if mode == "none":
-        return {"fabrics": {}, "errors": []}
-    names = [str(layout.get("fabric_1") or "").strip(), str(layout.get("fabric_2") or "").strip()]
-    if mode == LAYOUT_ODD_EVEN:
-        for name in names:
-            if not FABRIC_NAME_RE.match(name):
-                errors.append("fabric name %r: use letters, digits, '.', '_' or '-' (max 64)" % name)
-        if names[0] == names[1]:
-            errors.append("the two fabric names must differ")
-    else:
-        errors.append("unknown fabric layout %r" % mode)
-    exceptions = {}
-    for token in str(layout.get("exceptions") or "").replace(",", " ").split():
-        port, sep, fabric = token.partition("=")
-        port = port.strip().upper()
-        if not sep or not PORT_ID_RE.match(port) or not FABRIC_NAME_RE.match(fabric.strip()):
-            errors.append("port exception %r: use CL5-A=FabricName" % token)
-            continue
-        exceptions[port] = fabric.strip()
-    if errors:
-        return {"fabrics": {}, "errors": errors}
-    for port in port_ids or []:
-        port = str(port).upper()
-        match = PORT_ID_RE.match(port)
-        if port in exceptions:
-            fabrics[port] = exceptions[port]
-        elif match:
-            fabrics[port] = names[0] if int(match.group(1), 36) % 2 == 1 else names[1]
-    return {"fabrics": fabrics, "errors": []}
-
-
-def fabric_report(ports, layout):
-    """Port fabric layout applied to an array's FC target ports, for Onboard and Fabric Layout.
-    ports: hv_storage_port_facts port_data. Returns {errors, layout (normalised), lines}."""
-    layout = dict(layout or {})
-    targets = sorted(p.get("port_id") for p in ports or [] if _fc_target_port(p))
-    result = port_fabrics(targets, layout)
-    if result["errors"] or str(layout.get("mode") or "none") == "none":
-        return {"errors": result["errors"], "layout": {"mode": "none"},
-                "lines": [] if result["errors"] else ["Port fabric layout: not set"]}
-    by_fabric = {}
-    exceptions = {t.partition("=")[0].upper() for t in str(layout.get("exceptions") or "").replace(",", " ").split()}
-    for port in targets:
-        by_fabric.setdefault(result["fabrics"][port], []).append(port + (" (exception)" if port in exceptions else ""))
-    lines = ["Port fabric layout: odd clusters %s, even clusters %s" % (layout.get("fabric_1"), layout.get("fabric_2"))]
-    lines += ["  %s: %s" % (fabric, " ".join(ports)) for fabric, ports in sorted(by_fabric.items())]
-    keep = {k: str(layout.get(k) or "").strip() for k in ("mode", "fabric_1", "fabric_2", "exceptions")}
-    return {"errors": [], "layout": keep, "lines": lines}
-
-
 def _usable_pool(pool):
     return "HTI" not in str(pool.get("pool_type", "")).upper() and not pool.get("is_mainframe")
 
@@ -237,7 +172,7 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
         {"question_name": "Ports", "variable": "vol_ports", "type": "multiselect", "required": True,
          "question_description": "Either the servers' existing host groups, or ports (then the first option is "
                                  "ignored). Each WWN goes only on the chosen ports it reaches: its existing host group, "
-                                 "its allowed ports, or its fabric.",
+                                 "its allowed ports, or (with switches) its fabric.",
          "choices": port_choices, "default": PORT_EXISTING},
         {"question_name": "If a WWN can't be placed", "variable": "vol_fallback", "type": "multiselect",
          "required": False, "choices": [FALLBACK_CHOICE], "default": "",
@@ -263,7 +198,7 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
     host_groups: hv_hg_facts hostGroups (query wwns, ldevs) for the whole array;
     free_ldev_ids: free LDEV IDs from hv_ldev_facts (in range when one was given);
     ports_now: hv_storage_port_facts port_data read at run time; chosen ports must still be FC SCSI targets;
-    placement: {serial, port_fabrics: {port: fabric} declared at Onboard, nameserver: {wwn: fabric} from switches};
+    placement: {serial, nameserver: {wwn: fabric} from onboarded switches};
     answers['fallback']: put WWNs that no rule places on every chosen port.
     """
     errors, warnings = [], []
@@ -312,10 +247,9 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
         errors.append("only %d free LDEV IDs available in the requested range; %d needed" % (len(ldev_ids), count))
 
     # WWN placement. For each WWN the first rule with an answer wins:
-    #   existing host group > allowed ports > nameserver fabric > declared fabric > fallback (opt-in) > stop.
+    #   existing host group > allowed ports > nameserver fabric > fallback (opt-in) > stop.
     placement = placement or {}
     serial = str(placement.get("serial") or "")
-    declared = {str(k).upper(): v for k, v in (placement.get("port_fabrics") or {}).items() if v}
     nameserver = {_hex16(k): v for k, v in (placement.get("nameserver") or {}).items() if v}
     observed = {}
     for port in ports_now or []:
@@ -323,10 +257,6 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
         if fabric:
             observed[port.get("port_id")] = fabric
     fallback = bool(answers.get("fallback"))
-    for port in ports:
-        if declared.get(port) and observed.get(port) and declared[port] != observed[port]:
-            errors.append("port %s is declared in fabric %s but the nameserver shows it in %s"
-                          % (port, declared[port], observed[port]))
 
     targets = []  # {server, port, name, existing: hg or None, wwns, host_mode, host_mode_options}
     placed = []   # {server, label, wwn, ports, rule}
@@ -349,11 +279,6 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
             in_hgs = [hg for hg in existing if hexw in {_hex16(w.get("id")) for w in hg.get("wwns") or []}]
             allowed = _allowed_ports(item, serial)
             ns_fabric = nameserver.get(hexw)
-            decl_fabric = item.get("fabric")
-            if ns_fabric and decl_fabric and ns_fabric != decl_fabric:
-                errors.append("%s (%s) is declared in fabric %s but the nameserver shows it in %s"
-                              % (label, server["name"], decl_fabric, ns_fabric))
-                continue
             if ns_fabric:
                 wrong = [p for p in allowed if observed.get(p) and observed[p] != ns_fabric]
                 if wrong:
@@ -392,23 +317,11 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
                         errors.append("%s (%s) is in fabric %s; no chosen port is in that fabric"
                                       % (label, server["name"], ns_fabric))
                         continue
-                elif decl_fabric and declared:
-                    result = [p for p in ports if declared.get(p) == decl_fabric]
-                    rule = "fabric %s, declared" % decl_fabric
-                    if not result:
-                        errors.append("%s (%s) is declared in fabric %s; no chosen port is in that fabric"
-                                      % (label, server["name"], decl_fabric))
-                        continue
                 elif fallback:
                     result, rule = list(ports), "fallback: every chosen port"
                 else:
-                    errors.append("%s (%s): can't work out which ports it reaches. %s"
-                                  % (label, server["name"],
-                                     "It has fabric %s, but this array has no port fabric layout: set it with "
-                                     "'Storage Toolkit | Arrays | Fabric Layout', or tick 'Put it on every chosen port'"
-                                     % decl_fabric if decl_fabric else
-                                     "Give it allowed ports or a fabric on the server record, or tick 'Put it on "
-                                     "every chosen port'"))
+                    errors.append("%s (%s): can't work out which ports it reaches. Give it allowed ports on the "
+                                  "server record, or tick 'Put it on every chosen port'" % (label, server["name"]))
                     continue
             placed.append({"server": server["name"], "label": label, "wwn": hexw.upper(), "ports": result,
                            "rule": rule})
@@ -577,6 +490,4 @@ class FilterModule(object):
             "vsp_parse_ldev_id": parse_ldev_id,
             "vsp_inventory_servers": inventory_servers,
             "vsp_selected_servers": selected_servers,
-            "vsp_port_fabrics": port_fabrics,
-            "vsp_fabric_report": fabric_report,
         }

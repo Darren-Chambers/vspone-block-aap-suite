@@ -20,12 +20,22 @@ all:
           vsp_connectivity:
             fc:
               wwns:
-                - {wwn: "20:00:00:00:aa:dd:c9:01", nickname: Dublin-HBA1, fabric: FabA}
-                - {wwn: "20:00:00:00:aa:dd:c9:02", nickname: Dublin-HBA2, fabric: FabB}
+                - {wwn: "20:00:00:00:aa:dd:c9:01", nickname: Dublin-HBA1, allowed_ports: [CL1-A]}
+                - {wwn: "20:00:00:00:aa:dd:c9:02", nickname: Dublin-HBA2, allowed_ports: [CL2-A]}
+        Leeds:
+          vsp_server_schema: 1
+          vsp_os_type: LINUX
+          vsp_host_mode_options: []
+          vsp_connectivity:
+            fc:
+              wwns:
+                - {wwn: "20:00:00:00:aa:dd:c8:01", nickname: Leeds-HBA1}
+                - {wwn: "20:00:00:00:aa:dd:c8:02", nickname: Leeds-HBA2}
     proto_fc:
       hosts:
         Cork:
         Dublin:
+        Leeds:
     vsp_server_groups:
       children:
         Prod-Cluster:

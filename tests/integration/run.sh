@@ -40,8 +40,8 @@ expect() {  # $1 description, $2 expected text, rest: ansible-playbook args
 CLI=(-e "bootstrap_project='Storage Toolkit'" -e "bootstrap_aap_credential='Storage Toolkit | AAP access'")
 API="$CONTROLLER_HOST/api/controller/v2"
 expect "bootstrap dry run plans everything" "create job template Storage Toolkit | Servers | Register" admin_bootstrap.yml "${CLI[@]}"
-expect "bootstrap apply (command line)"     "APPLY: 11 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
-expect "bootstrap in AAP is idempotent"     "0 to create or update, 11 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+expect "bootstrap apply (command line)"     "APPLY: 9 to create or update"  admin_bootstrap.yml "${CLI[@]}" -e bootstrap_run_mode=Apply
+expect "bootstrap in AAP is idempotent"     "0 to create or update, 9 unchanged" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 python3 - "$API" <<'PYEOF'
 import json, sys, urllib.request, base64
@@ -117,18 +117,16 @@ CA=(volumes_create_attach.yml "${INV[@]}" "${ARRAY[@]}" -e "$VOLFACTS" -e vol_na
 expect "attach to existing host groups, aligned LUNs" "use host group Cork-2A on CL2-A (Cork): LUN 2, 3" \
   "${CA[@]}" -e '{"vol_servers": ["Cork  (CL1-A, CL2-A · 2 LUNs)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
 GROUP='{"vol_servers": ["Group: Prod-Cluster  (2 servers)"], "vol_ports": ["CL1-A  (1 host groups)", "CL2-A  (1 host groups)"]}'
-expect "fabric without the array's layout is refused" "this array has no port fabric layout" "${CA[@]}" -e "$GROUP"
-expect "fallback puts every WWN on every chosen port" "Dublin-HBA2 20000000AADDC902 -> CL1-A, CL2-A (fallback: every chosen port)" \
-  "${CA[@]}" -e '{"vol_servers": ["Dublin  (no allocation on this array)"], "vol_ports": ["CL1-A  (1 host groups)", "CL2-A  (1 host groups)"], "vol_fallback": ["Put it on every chosen port"]}'
-LAYOUT=(arrays_fabric_layout.yml "${ARRAY[@]}" -e "arr_fabric_layout='Odd clusters to fabric 1, even clusters to fabric 2'"
-        -e arr_fabric_1=FabA -e arr_fabric_2=FabB
-        -e "{\"arr_identity\": {\"serial\": \"810045\", \"model\": \"VSP One B28\"}, \"arr_ports\": $(python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))["ports"]))' "$ROOT/tests/integration/array_facts.json")}")
-expect "fabric layout dry run lists ports by fabric" "  FabB: CL2-A" "${LAYOUT[@]}"
-expect "fabric layout refuses equal names" "the two fabric names must differ" "${LAYOUT[@]}" -e arr_fabric_2=FabA
-expect "fabric layout apply" "APPLY: VSP One B28 serial 810045" "${LAYOUT[@]}" -e arr_run_mode=Apply
-expect "declared fabric places each WWN" "Dublin-HBA2 20000000AADDC902 -> CL2-A (fabric FabB, declared)" "${CA[@]}" -e "$GROUP"
+expect "no placement data is refused" "can't work out which ports it reaches" \
+  "${CA[@]}" -e '{"vol_servers": ["Cork  (CL1-A, CL2-A · 2 LUNs)"], "vol_ports": ["CL1-A  (1 host groups)"], "vol_count": 1}'
+expect "fallback puts every WWN on every chosen port" "Leeds-HBA2 20000000AADDC802 -> CL1-A, CL2-A (fallback: every chosen port)" \
+  "${CA[@]}" -e '{"vol_servers": ["Leeds  (no allocation on this array)"], "vol_ports": ["CL1-A  (1 host groups)", "CL2-A  (1 host groups)"], "vol_fallback": ["Put it on every chosen port"]}'
+expect "allowed ports place each WWN" "Dublin-HBA2 20000000AADDC902 -> CL2-A (allowed ports)" "${CA[@]}" -e "$GROUP"
 expect "server group gets new host groups at the same LUNs" "create host group Dublin on CL2-A: LUN 2, 3" "${CA[@]}" -e "$GROUP"
-expect "no host groups and no ports is refused" "Dublin has no host groups on this array" \
+expect "no host groups and no ports is refused" "Leeds has no host groups on this array" \
+  "${CA[@]}" -e '{"vol_servers": ["Leeds  (no allocation on this array)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
+
+expect "allowed ports attach without choosing ports" "Dublin-HBA1 20000000AADDC901 -> CL1-A (allowed ports)" \
   "${CA[@]}" -e '{"vol_servers": ["Dublin  (no allocation on this array)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
 
 # ---------- Servers ----------

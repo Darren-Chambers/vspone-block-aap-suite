@@ -29,15 +29,14 @@ Nothing is guessed. For each WWN the first rule that gives an answer wins:
 
 1. **Existing host group**: the WWN is already in a host group of this server on the port.
 2. **Allowed ports**: `wwnsAllowedPorts` on the server record (only those that apply to this array).
-3. **Nameserver**: the WWN's fabric as seen by an onboarded switch (coming with switch onboarding).
-4. **Declared fabric**: the WWN's `fabricNames` entry matched against the array's port fabric layout.
-5. **Fallback**: every chosen port, only if *Put it on every chosen port* is ticked. Otherwise the job stops and names the WWN.
+3. **Nameserver**: the chosen ports in the same SAN fabric as the WWN (coming with switch onboarding).
+4. **Fallback**: every chosen port, only if *Put it on every chosen port* is ticked. Otherwise the job stops and names the WWN.
 
-Rules whose data is missing are skipped. Where an observed answer (nameserver) and a declared one both exist they must agree, or the job stops. The dry run shows each WWN, its ports and the rule that placed it:
+Rules whose data is missing are skipped. When switches are onboarded, allowed ports must also be in the WWN's fabric, or the job stops. The dry run shows each WWN, its ports and the rule that placed it:
 
 ```
-  Dublin-HBA1 20000000AADDC901 -> CL1-A (fabric FabA, declared)
-  Dublin-HBA2 20000000AADDC902 -> CL2-A (fabric FabB, declared)
+  Dublin-HBA1 20000000AADDC901 -> CL1-A (allowed ports)
+  Dublin-HBA2 20000000AADDC902 -> CL2-A (allowed ports)
 ```
 
 Adding a WWN to an existing host group is not supported yet: the job stops if a placement needs it.
@@ -59,8 +58,8 @@ DRY RUN: Cork, Dublin
 capacity saving Deduplication and Compression, data reduction share Yes, tiering Default, ALUA No
   Cork-HBA1 20000000AADDCA01 -> CL1-A (existing host group)
   Cork-HBA2 20000000AADDCA02 -> CL2-A (existing host group)
-  Dublin-HBA1 20000000AADDC901 -> CL1-A (fabric FabA, declared)
-  Dublin-HBA2 20000000AADDC902 -> CL2-A (fabric FabB, declared)
+  Dublin-HBA1 20000000AADDC901 -> CL1-A (allowed ports)
+  Dublin-HBA2 20000000AADDC902 -> CL2-A (allowed ports)
 use host group Cork-1A on CL1-A (Cork): LUN 2, 3
 use host group Cork-2A on CL2-A (Cork): LUN 2, 3
 create host group Dublin on CL1-A: LUN 2, 3

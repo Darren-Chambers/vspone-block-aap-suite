@@ -71,7 +71,6 @@ COLUMNS = {
     "servergroups": "serverGroups",
     "hostmodeoptions": "hostModeOptions",
     "wwnsallowedports": "wwnsAllowedPorts",
-    "fabricnames": "fabricNames",
 }
 INTERNAL_KEYS = ("wwnLines", "_row")
 
@@ -85,7 +84,6 @@ HOSTNAME_RE = re.compile(
     r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
 PORT_RE = re.compile(r"^(?:(\d{1,10}):)?(CL[0-9A-G]{1,2}-[A-Z])$")
-FABRIC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 MAX_DESCRIPTION = 256
 MAX_NQN = 223
 
@@ -186,7 +184,7 @@ def _parse_allowed_ports(value, where, errs):
 
 
 def _parse_wwns(row, where, errs):
-    """Return a list of {wwn, nickname[, allowed_ports][, fabric]} from the wwns columns and/or wwnLines."""
+    """Return a list of {wwn, nickname[, allowed_ports]} from the wwns columns and/or wwnLines."""
     entries = []
     wwns = [_strip_label(w) for w in _split(row.get("wwns"))]
     names = _split(row.get("wwnsUserDefinedNames"))
@@ -194,16 +192,12 @@ def _parse_wwns(row, where, errs):
         errs.add(where, "wwnsUserDefinedNames has %d entries but wwns has %d" % (len(names), len(wwns)))
         names = []
     allowed = _positional(row.get("wwnsAllowedPorts"))
-    fabrics = _positional(row.get("fabricNames"))
-    for column, values in (("wwnsAllowedPorts", allowed), ("fabricNames", fabrics)):
-        if len(values) > len(wwns):
-            errs.add(where, "%s has %d entries but wwns has %d" % (column, len(values), len(wwns)))
+    if len(allowed) > len(wwns):
+        errs.add(where, "wwnsAllowedPorts has %d entries but wwns has %d" % (len(allowed), len(wwns)))
     for index, wwn in enumerate(wwns):
-        entries.append((wwn, names[index] if names else "",
-                        allowed[index] if index < len(allowed) else "",
-                        fabrics[index] if index < len(fabrics) else ""))
+        entries.append((wwn, names[index] if names else "", allowed[index] if index < len(allowed) else ""))
 
-    # Survey textarea: one WWN per line: WWN[, nickname[, allowed ports[, fabric]]]
+    # Survey textarea: one WWN per line: WWN[, nickname[, allowed ports]]
     lines = row.get("wwnLines")
     if isinstance(lines, (list, tuple)):
         lines = "\n".join(str(line) for line in lines)
@@ -211,12 +205,12 @@ def _parse_wwns(row, where, errs):
         line = line.strip()
         if not line:
             continue
-        parts = [part.strip() for part in line.split(",", 3)] + ["", "", ""]
-        entries.append((_strip_label(parts[0]), parts[1], parts[2], parts[3]))
+        parts = [part.strip() for part in line.split(",", 2)] + ["", ""]
+        entries.append((_strip_label(parts[0]), parts[1], parts[2]))
 
     result = []
     seen = set()
-    for raw, nickname, ports_text, fabric in entries:
+    for raw, nickname, ports_text in entries:
         wwn = normalise_wwn(raw)
         if wwn is None:
             errs.add(where, "invalid WWN %r (expected 16 hex digits)" % raw)
@@ -234,11 +228,6 @@ def _parse_wwns(row, where, errs):
         ports = _parse_allowed_ports(ports_text, where, errs)
         if ports:
             item["allowed_ports"] = ports
-        if fabric:
-            if FABRIC_RE.match(fabric):
-                item["fabric"] = fabric
-            else:
-                errs.add(where, "invalid fabric name %r (letters, digits, '.', '_', '-'; max 64)" % fabric)
         result.append(item)
     return result
 
