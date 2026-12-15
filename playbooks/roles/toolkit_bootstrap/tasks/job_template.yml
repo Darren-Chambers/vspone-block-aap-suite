@@ -11,7 +11,8 @@
            'playbook': toolkit_bootstrap_jt.playbook,
            'ask_credential_on_launch': toolkit_bootstrap_jt.ask_credential_on_launch | default(false) | bool
          } | combine({'execution_environment': toolkit_bootstrap_ee_id | int} if (toolkit_bootstrap_ee_id | int) > 0 else {})
-           | combine({'extra_vars': toolkit_bootstrap_jt.extra_vars | to_json} if toolkit_bootstrap_jt.extra_vars is defined else {}) }}
+           | combine({'extra_vars': toolkit_bootstrap_jt.extra_vars | to_json} if toolkit_bootstrap_jt.extra_vars is defined else {})
+           | combine({'allow_simultaneous': true} if toolkit_bootstrap_jt.allow_simultaneous | default(false) | bool else {}) }}
     toolkit_bootstrap_jt_survey: >-
       {{ toolkit_bootstrap_jt.survey_spec if toolkit_bootstrap_jt.survey_spec is defined else
          (lookup('ansible.builtin.file', toolkit_bootstrap_root ~ '/' ~ toolkit_bootstrap_jt.survey) | from_json)

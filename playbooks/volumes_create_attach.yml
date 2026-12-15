@@ -92,6 +92,7 @@
           async: "{{ vol_async }}"
           poll: 0
           register: vol_job_system
+          changed_when: false
 
         - name: Read pools
           hitachivantara.vspone_block.vsp.hv_storagepool_facts:
@@ -99,6 +100,7 @@
           async: "{{ vol_async }}"
           poll: 0
           register: vol_job_pools
+          changed_when: false
 
         - name: Find free volume IDs
           hitachivantara.vspone_block.vsp.hv_ldev_facts:
@@ -110,6 +112,7 @@
           async: "{{ vol_async }}"
           poll: 0
           register: vol_job_free
+          changed_when: false
 
         - name: Read the chosen ports
           hitachivantara.vspone_block.vsp.hv_storage_port_facts:
@@ -120,6 +123,7 @@
           poll: 0
           register: vol_job_ports
           when: vol_chosen_ports | length > 0
+          changed_when: false
 
         - name: Read host group names on the chosen ports
           hitachivantara.vspone_block.vsp.hv_hg_facts:
@@ -130,6 +134,7 @@
           poll: 0
           register: vol_job_names
           when: vol_chosen_ports | length > 0
+          changed_when: false
 
         - name: Read the servers' own host groups
           hitachivantara.vspone_block.vsp.hv_hg_facts:
@@ -145,10 +150,12 @@
             loop_var: vol_item
             label: "{{ vol_item.port }} {{ vol_item.name }}"
           register: vol_job_details
+          changed_when: false
 
         - name: Wait for the array reads
-          ansible.builtin.async_status:
+          vsp_async_wait:
             jid: "{{ vol_item.job.ansible_job_id }}"
+            timeout: "{{ vol_async }}"
           loop: >-
             {{ {'system': vol_job_system, 'pools': vol_job_pools, 'free': vol_job_free, 'ports': vol_job_ports,
                 'names': vol_job_names} | vsp_async_jobs(vol_job_details, 'details') }}
@@ -156,9 +163,7 @@
             loop_var: vol_item
             label: "{{ vol_item.key }}"
           register: vol_reads
-          until: vol_reads.finished
-          retries: "{{ (vol_async / 2) | int }}"
-          delay: 2
+          changed_when: false
 
         - name: Keep array facts
           ansible.builtin.set_fact:
@@ -221,23 +226,21 @@
           register: vol_job_volumes
 
         - name: Wait for the volumes
-          ansible.builtin.async_status:
+          vsp_async_wait:
             jid: "{{ vol_item.ansible_job_id }}"
+            timeout: "{{ vol_async }}"
           loop: "{{ vol_job_volumes.results }}"
           loop_control:
             loop_var: vol_item
             label: "{{ vol_item.vol_item.ldev_hex }}"
           register: vol_done_volumes
-          until: vol_done_volumes.finished
-          retries: "{{ (vol_async / 2) | int }}"
-          delay: 2
 
-        - name: Create host groups and present the volumes (ports in parallel)
+        - name: Create host groups and present the volumes
           ansible.builtin.include_tasks: tasks/attach_wave.yml
           loop: "{{ vol_plan.waves }}"
           loop_control:
             loop_var: vol_wave
-            index_var: vol_wave_index
+            label: "{{ vol_wave | map(attribute='port') | join(', ') }}"
 
         - name: Read the host groups back
           hitachivantara.vspone_block.vsp.hv_hg_facts:
@@ -253,18 +256,18 @@
             loop_var: vol_item
             label: "{{ vol_item.port }} {{ vol_item.name }}"
           register: vol_job_after
+          changed_when: false
 
         - name: Wait for the read-back
-          ansible.builtin.async_status:
+          vsp_async_wait:
             jid: "{{ vol_item.ansible_job_id }}"
+            timeout: "{{ vol_async }}"
           loop: "{{ vol_job_after.results }}"
           loop_control:
             loop_var: vol_item
             label: "{{ vol_item.vol_item.port }} {{ vol_item.vol_item.name }}"
           register: vol_after
-          until: vol_after.finished
-          retries: "{{ (vol_async / 2) | int }}"
-          delay: 2
+          changed_when: false
 
         - name: Check every volume is presented at its planned LUN
           ansible.builtin.assert:

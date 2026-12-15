@@ -33,6 +33,22 @@
       {{ (vsp_refresh_launch_credentials | map('int') | list) if vsp_refresh_launch_credentials | length > 0
          else (vsp_refresh_launch_creds.get('items', []) | map(attribute='id') | list) }}
 
+- name: Look up refreshes already waiting or running
+  aap_api:
+    all_pages: true
+    path: "/jobs/?job_template={{ vsp_refresh_launch_jt.id }}&status__in=new,pending,waiting,running"
+  register: vsp_refresh_launch_busy
+  when: vsp_refresh_launch_jt | length > 0
+
+- name: Skip arrays that already have a refresh on the way
+  ansible.builtin.set_fact:
+    vsp_refresh_launch_skipped: >-
+      {{ vsp_refresh_launch_ids | intersect(vsp_refresh_launch_busy.get('items', [])
+         | map(attribute='summary_fields.credentials') | flatten | map(attribute='id') | list) }}
+    vsp_refresh_launch_ids: >-
+      {{ vsp_refresh_launch_ids | difference(vsp_refresh_launch_busy.get('items', [])
+         | map(attribute='summary_fields.credentials') | flatten | map(attribute='id') | list) }}
+
 - name: Launch a refresh for each array
   aap_api:
     method: POST
@@ -46,8 +62,10 @@
 - name: Report launched refreshes
   ansible.builtin.debug:
     msg: >-
-      {{ ('Refresh templates: launched job ' ~ (vsp_refresh_launch_jobs.results | map(attribute='json.job') | join(', '))
-          ~ ' in the background')
-         if vsp_refresh_launch_jobs.results | default([]) | length > 0 else
-         ('Refresh templates: nothing to refresh' if vsp_refresh_launch_jt | length > 0
-          else "Refresh templates: '" ~ vsp_refresh_launch_template ~ "' not found, run Bootstrap") }}
+      {{ (('Refresh templates: launched job ' ~ (vsp_refresh_launch_jobs.results | map(attribute='json.job') | join(', '))
+           ~ ' in the background')
+          if vsp_refresh_launch_jobs.results | default([]) | length > 0 else
+          ('Refresh templates: nothing new to refresh' if vsp_refresh_launch_jt | length > 0
+           else "Refresh templates: '" ~ vsp_refresh_launch_template ~ "' not found, run Bootstrap"))
+         ~ ((' (' ~ (vsp_refresh_launch_skipped | length) ~ ' already on the way)')
+            if vsp_refresh_launch_skipped | default([]) | length > 0 else '') }}

@@ -97,7 +97,10 @@ class Handler(BaseHTTPRequestHandler):
             items = sorted(STATE[match.group(1)].values(), key=lambda x: x["id"])
             for key, values in query.items():
                 if key not in ("page", "page_size"):
-                    items = [i for i in items if str(i.get(key)) == values[0]]
+                    if key.endswith("__in"):
+                        items = [i for i in items if str(i.get(key[:-4])) in values[0].split(",")]
+                    else:
+                        items = [i for i in items if str(i.get(key)) == values[0]]
             return self._send(200, self._page([_masked(match.group(1), i) for i in items], query))
         match = re.fullmatch(r"/(\w+)/(\d+)/", path or "")
         if match and match.group(1) in COLLECTIONS:
@@ -172,7 +175,8 @@ class Handler(BaseHTTPRequestHandler):
             if not all(isinstance(c, int) for c in creds):
                 return self._send(400, {"credentials": ["Incorrect type. Expected pk value."]})
             job_id = _new_id()
-            STATE["jobs"][job_id] = {"id": job_id, "job_template": jt["id"], "credentials": creds}
+            STATE["jobs"][job_id] = {"id": job_id, "job_template": jt["id"], "status": "pending",
+                                     "summary_fields": {"credentials": [{"id": c} for c in creds]}}
             return self._send(201, {"job": job_id, "id": job_id})
         match = re.fullmatch(r"/job_templates/(\d+)/survey_spec/", path or "")
         if match:

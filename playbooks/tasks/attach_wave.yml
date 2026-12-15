@@ -1,7 +1,7 @@
 ---
-# One wave of host group work for Create and Attach: at most one operation per port, run in parallel.
+# One round of host group work for Create and Attach: at most one operation per port, run in parallel.
 # New host groups are created with their WWNs, host mode and LUNs in one call.
-- name: "Host groups, wave {{ vol_wave_index + 1 }}"
+- name: "Create or update host groups on {{ vol_wave | map(attribute='port') | join(', ') }}"
   hitachivantara.vspone_block.vsp.hv_hg:
     connection_info: "{{ vsp_primary_connection_info }}"
     state: present
@@ -19,14 +19,12 @@
     label: "{{ ('create ' if vol_hg.new else 'add LUNs to ') ~ vol_hg.name ~ ' on ' ~ vol_hg.port }}"
   register: vol_job_wave
 
-- name: "Wait for wave {{ vol_wave_index + 1 }}"
-  ansible.builtin.async_status:
+- name: "Wait for host groups on {{ vol_wave | map(attribute='port') | join(', ') }}"
+  vsp_async_wait:
     jid: "{{ vol_item.ansible_job_id }}"
+    timeout: "{{ vol_async }}"
   loop: "{{ vol_job_wave.results }}"
   loop_control:
     loop_var: vol_item
     label: "{{ vol_item.vol_hg.name }} on {{ vol_item.vol_hg.port }}"
   register: vol_done_wave
-  until: vol_done_wave.finished
-  retries: "{{ (vol_async / 2) | int }}"
-  delay: 2

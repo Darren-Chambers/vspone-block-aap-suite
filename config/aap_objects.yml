@@ -44,6 +44,7 @@ job_templates:
       Updates one array's Create and Attach template (its lists of servers, pools and ports). Runs by itself after
       Apply, Import, Register and Onboard; run it by hand after changes made outside the toolkit. Pick the array at launch.
     playbook: playbooks/arrays_refresh.yml
+    allow_simultaneous: true  # one array per job: refreshes of different arrays run at the same time
     aap_credential: true
     ask_credential_on_launch: true
 

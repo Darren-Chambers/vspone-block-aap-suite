@@ -103,6 +103,9 @@ grep -q "APPLY: update" <<<"$out" || { echo "FAIL  leak check run did not reach 
 if grep -q "Secret-123" <<<"$out"; then echo "FAIL  password leaked into job output"; exit 1; fi
 echo "PASS  password never appears in job output"
 
+expect "bootstrap refreshes every array"     "Refresh templates: " admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+expect "no duplicate refreshes"             "already on the way)" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
+
 # ---------- Arrays | Refresh and Volumes | Create and Attach (array reads skipped: facts supplied) ----------
 INV=(-i "$ROOT/tests/integration/inventory.yml")
 ARRAY=(--skip-tags array_check -e awx_job_id=501 -e vsp_primary_address=192.0.2.60 -e vsp_primary_serial=810045
@@ -151,7 +154,7 @@ expect "apply VSP360 export"       "APPLY: 3 create"         servers_import.yml 
 expect "re-import skips"           "3 skipped"               servers_import.yml -e @"$(vars_for "$CSV" "Apply" "Skip existing servers")"
 expect "fail-if-exists stops"      "already exists"          servers_import.yml -e @"$(vars_for "$CSV" "Apply" "Fail if any exist")"
 expect "extended import + groups"  "+Prod-ESXi"              servers_import.yml -e @"$(vars_for "$EXT" "Apply" "Skip existing servers")"
-expect "import refreshes arrays in the background" "Refresh templates: launched job" \
+expect "import refreshes arrays in the background" "Refresh templates:" \
   servers_import.yml -e awx_job_id=500 -e @"$(vars_for "$CSV" "Apply" "Update if it exists")" -e '{"srv_import_data": "name,osType,wwns\nbravo-09,LINUX,20:00:00:00:aa:cc:b9:01"}'
 
 
