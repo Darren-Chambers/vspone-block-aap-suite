@@ -161,6 +161,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 store.add(int(body["id"]))
             return self._send(204)
+        match = re.fullmatch(r"/job_templates/(\d+)/launch/", path or "")
+        if match:
+            jt = STATE["job_templates"].get(int(match.group(1)))
+            creds = body.get("credentials", [])
+            if jt is None:
+                return self._send(404, {"detail": "Not found."})
+            if creds and not jt.get("ask_credential_on_launch"):
+                return self._send(400, {"credentials": ["Field is not configured to prompt on launch."]})
+            if not all(isinstance(c, int) for c in creds):
+                return self._send(400, {"credentials": ["Incorrect type. Expected pk value."]})
+            job_id = _new_id()
+            STATE["jobs"][job_id] = {"id": job_id, "job_template": jt["id"], "credentials": creds}
+            return self._send(201, {"job": job_id, "id": job_id})
         match = re.fullmatch(r"/job_templates/(\d+)/survey_spec/", path or "")
         if match:
             spec = body.get("spec")

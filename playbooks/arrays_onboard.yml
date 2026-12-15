@@ -78,3 +78,15 @@
         vsp_array_onboard_role: "{{ arr_role | default('Primary') }}"
         vsp_array_onboard_on_existing: "{{ 'update' if (arr_on_existing | default('')) is search('Update') else 'fail' }}"
         vsp_array_onboard_apply: "{{ (arr_run_mode | default('Dry run')) == 'Apply' }}"
+
+    - name: Build the new array's Create and Attach template in the background
+      when:
+        - awx_job_id is defined
+        - (arr_run_mode | default('Dry run')) == 'Apply'
+        - (arr_role | default('Primary')) == 'Primary'
+      ansible.builtin.include_role:
+        name: vsp_refresh_launch
+      vars:
+        vsp_refresh_launch_credentials: >-
+          {{ [vsp_array_onboard_existing.id] if vsp_array_onboard_existing | length > 0
+             else [vsp_array_onboard_created.json.id] }}

@@ -475,6 +475,32 @@ def _summary(host_vars):
     return "%s, %s" % (os_type_display(host_vars.get("vsp_os_type")) or "?", " + ".join(parts) or "no protocol")
 
 
+def _changes(old, new, description_changed):
+    """Short list of what changed between two sets of host variables, for the update line."""
+    changes = []
+    if description_changed:
+        changes.append("description")
+    if old.get("vsp_os_type") != new.get("vsp_os_type"):
+        changes.append("OS type %s -> %s" % (os_type_display(old.get("vsp_os_type")) or "none",
+                                           os_type_display(new.get("vsp_os_type"))))
+    if old.get("vsp_host_mode_options") != new.get("vsp_host_mode_options"):
+        changes.append("host mode options")
+    if old.get("ansible_host") != new.get("ansible_host"):
+        changes.append("IP address")
+    old_c, new_c = old.get("vsp_connectivity") or {}, new.get("vsp_connectivity") or {}
+    old_w = {normalise_wwn(w.get("wwn")): w for w in (old_c.get("fc") or {}).get("wwns", [])}
+    new_w = {normalise_wwn(w.get("wwn")): w for w in (new_c.get("fc") or {}).get("wwns", [])}
+    if set(old_w) != set(new_w):
+        changes.append("WWNs")
+    for field, text in (("nickname", "WWN nicknames"), ("allowed_ports", "allowed ports")):
+        if any((old_w.get(k) or {}).get(field) != w.get(field) for k, w in new_w.items() if k in old_w):
+            changes.append(text)
+    for proto, text in (("iscsi", "iSCSI name"), ("nvme_fc", "host NQN")):
+        if old_c.get(proto) != new_c.get(proto):
+            changes.append(text)
+    return changes
+
+
 def server_plan(servers, existing_hosts, existing_groups, membership, on_existing="fail"):
     """Compare records with the inventory and plan the AAP changes.
 
@@ -543,8 +569,10 @@ def server_plan(servers, existing_hosts, existing_groups, membership, on_existin
             "variables": new_vars,
             "groups_add": groups_add,
             "groups_remove": groups_remove,
-            "summary": "%s %s (%s)%s%s" % (
+            "summary": "%s %s (%s)%s%s%s" % (
                 action, record["name"], _summary(new_vars),
+                (": " + ", ".join(_changes(old_vars, new_vars, description_changed)))
+                if action == "update" and _changes(old_vars, new_vars, description_changed) else "",
                 (" +" + " +".join(groups_add)) if groups_add else "",
                 (" -" + " -".join(groups_remove)) if groups_remove else ""),
         })

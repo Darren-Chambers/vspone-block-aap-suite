@@ -77,6 +77,8 @@
            vsp_array_refresh_template_prefix ~ (vsp_array_refresh_cred[0].name | regex_replace('^Storage Toolkit \| ', '')),
            now(utc=true).strftime('%Y-%m-%d %H:%M UTC')) }}
     vsp_array_refresh_objects: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../config/aap_objects.yml') | from_yaml }}"
+    vsp_array_refresh_index: "{{ vsp_array_refresh_facts.host_groups | vsp_hg_index }}"
+    vsp_array_refresh_when: "{{ now(utc=true).strftime('%Y-%m-%d %H:%M UTC') }}"
 
 - name: Find the label
   ansible.builtin.include_role:
@@ -105,9 +107,11 @@
     toolkit_bootstrap_report: []
     toolkit_bootstrap_jt:
       name: "{{ vsp_array_refresh_name }}"
-      description: "{{ vsp_array_refresh_description }}"
+      description: "{{ vsp_array_refresh_description | replace('{when}', vsp_array_refresh_when) }}"
       playbook: "{{ vsp_array_refresh_playbook }}"
       survey_spec: "{{ vsp_array_refresh_survey }}"
+      extra_vars:
+        vol_hg_index: "{{ vsp_array_refresh_index }}"
       aap_credential: true
       credentials: "{{ [vsp_array_refresh_cred[0].id | int] }}"
 

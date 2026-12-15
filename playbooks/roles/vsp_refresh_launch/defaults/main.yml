@@ -1,0 +1,7 @@
+---
+# Launches "Storage Toolkit | Arrays | Refresh" as separate AAP jobs, one per array, so the job that
+# changed something finishes straight away. Needs toolkit_bootstrap context (organisation, AAP credential).
+# vsp_refresh_launch_credentials: array credential ids to refresh; empty = every Array Primary credential.
+vsp_refresh_launch_template: "Storage Toolkit | Arrays | Refresh"
+vsp_refresh_launch_type: "Storage Toolkit | Array Primary"
+vsp_refresh_launch_credentials: []

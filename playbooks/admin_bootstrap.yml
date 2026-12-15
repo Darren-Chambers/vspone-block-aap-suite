@@ -37,3 +37,10 @@
         toolkit_bootstrap_project: "{{ bootstrap_project | default('') }}"
         toolkit_bootstrap_aap_credential: "{{ bootstrap_aap_credential | default('') }}"
         toolkit_bootstrap_execution_environment: "{{ bootstrap_execution_environment | default('') }}"
+
+    - name: Rebuild every array's Create and Attach template in the background
+      ansible.builtin.include_role:
+        name: vsp_refresh_launch
+      when:
+        - awx_job_id is defined
+        - (bootstrap_run_mode | default('Dry run')) == 'Apply'

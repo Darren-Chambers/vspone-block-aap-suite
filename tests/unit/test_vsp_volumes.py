@@ -201,10 +201,37 @@ def test_allowed_ports_scoped_to_array_serial():
     assert any("is only allowed on CL1-A; none of those was chosen" in e for e in other["errors"])
 
 
-def test_allowed_ports_without_chosen_ports():
+def test_allowed_ports_never_apply_without_chosen_ports():
     dublin = dict(DUBLIN, wwns=[dict(w, allowed_ports=[p]) for w, p in zip(DUBLIN["wwns"], ["CL1-A", "CL2-A"])])
     plan = vv.attach_plan(answers(), [dublin], POOLS, HGS, [20, 21], PORTS)
-    assert plan["errors"] == [] and {h["port"] for h in plan["host_groups_create"]} == {"CL1-A", "CL2-A"}
+    assert plan["errors"] == ["Dublin has no host groups on this array: choose ports for new host groups"]
+
+
+def test_chosen_port_no_wwn_may_use_is_a_warning():
+    plan = vv.attach_plan(answers(ports=["CL1-A", "CL2-A", "CL4-A"]), [DUBLIN_FAB], POOLS, HGS, [20, 21], None, LAYOUT)
+    assert plan["errors"] == []
+    assert plan["warnings"] == ["port CL4-A was chosen but no WWN may use it, so it is not used"]
+
+
+def test_index_and_placement_check_without_array_calls():
+    index = vv.hg_index(HGS)
+    assert index["20000000AADDCA01"] == [["CL1-A", 5, "Cork-1A"]]
+    ok = vv.placement_check(answers(), [CORK], index, "810045")
+    assert ok["errors"] == [] and {(e["port"], e["name"]) for e in ok["existing"]} == {("CL1-A", "Cork-1A"), ("CL2-A", "Cork-2A")}
+    stop = vv.placement_check(answers(ports=["CL1-A"]), [DUBLIN], index, "810045")
+    assert len(stop["errors"]) == 2 and stop["existing"] == []
+    assert vv.index_stale(ok["existing"], HGS) == []
+    changed = [dict(HGS[0], wwns=[])] + HGS[1:]
+    assert "Cork-1A on CL1-A has changed since the last refresh" in vv.index_stale(ok["existing"], changed)[0]
+
+
+def test_waves_never_put_two_operations_on_one_port():
+    two = [dict(DUBLIN_FAB, name="Dublin"), dict(DUBLIN_FAB, name="Derry")]
+    plan = vv.attach_plan(answers(ports=["CL1-A", "CL2-A"]), two, POOLS, HGS, [20, 21], PORTS, LAYOUT)
+    assert plan["errors"] == []
+    assert [sorted(i["port"] for i in wave) for wave in plan["waves"]] == [["CL1-A", "CL2-A"], ["CL1-A", "CL2-A"]]
+    first = plan["waves"][0][0]
+    assert first["new"] and first["wwns"] and first["host_mode"] == "LINUX" and first["lun_paths"]
 
 
 def test_nameserver_places_each_wwn_in_its_fabric():
@@ -235,3 +262,14 @@ def test_no_placement_data_stops_with_a_hint():
     plan = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], PORTS, LAYOUT)
     assert any("Give it allowed ports on the server record, or tick 'Put it on every chosen port'" in e
                for e in plan["errors"])
+
+
+def test_async_jobs_skips_tasks_that_did_not_start():
+    jobs = vv.async_jobs({"system": {"ansible_job_id": "1"}, "ports": {"skipped": True}},
+                         {"results": [{"ansible_job_id": "2"}, {"skipped": True}]}, "details")
+    assert [(j["key"], j["job"]["ansible_job_id"]) for j in jobs] == [("system", "1"), ("details", "2")]
+
+
+def test_unique_host_groups_prefers_first():
+    detailed = dict(HGS[0], wwns=[{"id": "X"}])
+    assert vv.unique_host_groups([detailed, dict(HGS[0], wwns=[]), HGS[1]]) == [detailed, HGS[1]]

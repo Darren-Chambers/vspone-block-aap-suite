@@ -108,7 +108,15 @@ INV=(-i "$ROOT/tests/integration/inventory.yml")
 ARRAY=(--skip-tags array_check -e awx_job_id=501 -e vsp_primary_address=192.0.2.60 -e vsp_primary_serial=810045
        -e vsp_primary_username=u -e vsp_primary_password=p)
 FACTS="$(cat "$ROOT/tests/integration/array_facts.json")"
-VOLFACTS="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(json.dumps({"vol_facts":{"pools":d["pools"],"ports":d["ports"],"host_groups":d["host_groups"],"free_ldev_ids":[4660,4661,4662]}}))' "$ROOT/tests/integration/array_facts.json")"
+VOLFACTS="$(python3 -c '
+import json,sys
+d=json.load(open(sys.argv[1]))
+index={}
+for hg in d["host_groups"]:
+    for w in hg.get("wwns") or []:
+        index.setdefault(w["id"].upper(),[]).append([hg["port_id"],hg["host_group_id"],hg["host_group_name"]])
+print(json.dumps({"vol_facts":{"pools":d["pools"],"ports":d["ports"],"host_groups":d["host_groups"],
+                               "free_ldev_ids":[4660,4661,4662]},"vol_hg_index":index}))' "$ROOT/tests/integration/array_facts.json")"
 expect "refresh builds the array's template" "Refreshed Storage Toolkit | Volumes | Create and Attach | Test array" \
   arrays_refresh.yml "${INV[@]}" "${ARRAY[@]}" -e "{\"vsp_array_refresh_facts\": $FACTS}"
 expect "refresh needs an array credential"   "Pick one 'Storage Toolkit | Array Primary' credential" arrays_refresh.yml -e awx_job_id=501
@@ -126,8 +134,13 @@ expect "server group gets new host groups at the same LUNs" "create host group D
 expect "no host groups and no ports is refused" "Leeds has no host groups on this array" \
   "${CA[@]}" -e '{"vol_servers": ["Leeds  (no allocation on this array)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
 
-expect "allowed ports attach without choosing ports" "Dublin-HBA1 20000000AADDC901 -> CL1-A (allowed ports)" \
+expect "allowed ports never apply without chosen ports" "Dublin has no host groups on this array" \
   "${CA[@]}" -e '{"vol_servers": ["Dublin  (no allocation on this array)"], "vol_ports": ["Use the server'"'"'s existing host groups"]}'
+
+expect "template without the index is refused" "host group index that" \
+  volumes_create_attach.yml "${INV[@]}" "${ARRAY[@]}" -e vol_name=app -e '{"vol_servers": ["Cork"]}'
+expect "placement is checked before any array read" "Leeds-HBA1 20000000AADDC801 (Leeds): can't work out" \
+  "${CA[@]}" -e '{"vol_servers": ["Leeds"], "vol_ports": ["CL1-A"]}'
 
 # ---------- Servers ----------
 CSV="$ROOT/docs/examples/servers_vsp360.csv"
@@ -138,6 +151,9 @@ expect "apply VSP360 export"       "APPLY: 3 create"         servers_import.yml 
 expect "re-import skips"           "3 skipped"               servers_import.yml -e @"$(vars_for "$CSV" "Apply" "Skip existing servers")"
 expect "fail-if-exists stops"      "already exists"          servers_import.yml -e @"$(vars_for "$CSV" "Apply" "Fail if any exist")"
 expect "extended import + groups"  "+Prod-ESXi"              servers_import.yml -e @"$(vars_for "$EXT" "Apply" "Skip existing servers")"
+expect "import refreshes arrays in the background" "Refresh templates: launched job" \
+  servers_import.yml -e awx_job_id=500 -e @"$(vars_for "$CSV" "Apply" "Update if it exists")" -e '{"srv_import_data": "name,osType,wwns\nbravo-09,LINUX,20:00:00:00:aa:cc:b9:01"}'
+
 
 cat > "$WORK/reg.json" <<'EOF'
 {"srv_name": "app-linux-01", "srv_os_type": "LINUX",

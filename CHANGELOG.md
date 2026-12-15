@@ -5,10 +5,15 @@ All notable changes to this project are recorded here. Versions follow [Semantic
 ## [0.1.0] - Unreleased
 
 ### Fixed
+- Allowed ports no longer choose ports by themselves when no ports are chosen; a chosen port that no WWN may use is reported.
 - Create and Attach no longer pairs WWNs with ports by order.
 - AAP API request bodies now send ids as integers on ansible-core 2.16 (AAP 2.5 execution environments); CI tests on 2.16 and latest.
 
 ### Added
+- Create and Attach is much faster: placement is checked before any array call (from a WWN → host group index that Refresh stores on the template), array reads run in parallel and read only the servers' own host groups in detail, volumes are created in parallel with ALUA in the same call, and each host group is created with its WWNs and LUNs in one call, ports in parallel.
+- Refresh runs as a separate background job after Bootstrap, Onboard, Register, Import and Create and Attach Apply; generated templates say when their lists were refreshed.
+- Import and Register update lines say what changed (for example `allowed ports`).
+- `docs/user-guide.md`.
 - WWN placement in Create and Attach: each WWN goes only on chosen ports it reaches, by existing host group or allowed ports (nameserver fabric to follow with switch onboarding); an opt-in fallback puts it on every chosen port; otherwise the job stops. The plan shows the rule used for each WWN.
 - Server record: optional `wwnsAllowedPorts` import column (and the same per WWN line in Register).
 - `Storage Toolkit | Arrays | Refresh`: reads one array and creates or updates its `Storage Toolkit | Volumes | Create and Attach | <array>` template, survey listing pools, FC ports, servers (with their current ports and LUN counts) and server groups.

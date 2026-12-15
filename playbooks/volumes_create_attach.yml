@@ -5,7 +5,16 @@
 #
 # Creates volumes in a pool and presents them over FC to the chosen servers or server groups,
 # reusing their host groups or creating new ones, with the same LUN ID on every path when
-# alignment is on. Dry run by default; after Apply it refreshes its own survey.
+# alignment is on. Dry run by default.
+#
+# Speed: array calls are slow (about 0.5 s per REST call, and the collection makes several per
+# host group), so this playbook
+#   1. checks WWN placement first, from the server records and the host group index that Refresh
+#      stores on this template (vol_hg_index), without calling the array;
+#   2. reads the array in parallel, and reads in detail only the servers' own host groups;
+#   3. creates volumes in parallel (ALUA set in the same call) and each host group with its WWNs and
+#      LUNs in one call, ports in parallel (never two operations on one port at once);
+#   4. launches Refresh as a separate job instead of waiting for it.
 
 - name: Storage Toolkit | Volumes | Create and Attach
   hosts: localhost
@@ -23,16 +32,37 @@
       validate_certs: "{{ aap_api_validate_certs }}"
   vars:
     vol_apply: "{{ (vol_run_mode | default('Dry run')) == 'Apply' }}"
-    # Ports picked in the survey (empty: use the server's existing host groups, so read every port).
+    vol_async: 1800
+    # Ports picked in the survey (empty: use the servers' existing host groups).
     vol_chosen_ports: >-
       {{ (vol_ports | default([]) if vol_ports is not string else vol_ports.splitlines())
          | map('vsp_label_value') | reject('equalto', "Use the server's existing host groups") | list }}
+    vol_answers:
+      name: "{{ vol_name | default('') }}"
+      first_number: "{{ vol_first_number | default(1) | int }}"
+      count: "{{ vol_count | default(1) | int }}"
+      size: "{{ vol_size | default(0) | int }}"
+      unit: "{{ vol_unit | default('GiB') }}"
+      pool_id: "{{ (vol_pool | default('') | vsp_label_value).split(':')[0] }}"
+      capacity_saving: "{{ vol_capacity_saving | default('Disabled') }}"
+      data_reduction_share: "{{ vol_data_reduction_share | default('No') }}"
+      tiering_policy: "{{ vol_tiering_policy | default('Default') }}"
+      lun_alignment: "{{ vol_lun_alignment | default('Yes') }}"
+      alua: "{{ vol_alua | default('No') }}"
+      fallback: >-
+        {{ 'Put it on every chosen port' in (vol_fallback | default([]) if vol_fallback is not string
+                                             else vol_fallback.splitlines()) }}
+      ports: "{{ vol_chosen_ports }}"
 
   tasks:
-    - name: Check the array credential is attached
+    - name: Check the template is complete
       ansible.builtin.assert:
-        that: vsp_primary_address is defined
-        fail_msg: This template needs its 'Storage Toolkit | Array Primary' credential. Run Arrays | Refresh again.
+        that:
+          - vsp_primary_address is defined
+          - vol_hg_index is defined
+        fail_msg: >-
+          This template needs its 'Storage Toolkit | Array Primary' credential and the host group index that
+          Refresh stores on it. Run 'Storage Toolkit | Arrays | Refresh' for this array.
         quiet: true
 
     - name: Resolve the selected servers
@@ -40,12 +70,18 @@
         vol_selection: >-
           {{ vol_servers | default([]) | vsp_selected_servers(groups['vsp_servers'] | default([]) | map('extract', hostvars) | list,
                                                               groups) }}
-
-    - name: Read the volume ID range
-      ansible.builtin.set_fact:
         vol_ldev_range:
           start: "{{ vol_ldev_start | default('') | vsp_parse_ldev_id }}"
           end: "{{ vol_ldev_end | default('') | vsp_parse_ldev_id }}"
+
+    - name: Check WWN placement (no array calls)
+      ansible.builtin.set_fact:
+        vol_check: "{{ vol_answers | vsp_placement_check(vol_selection.servers, vol_hg_index, vsp_primary_serial | string) }}"
+
+    - name: Stop early on problems
+      ansible.builtin.fail:
+        msg: "{{ ['Nothing was changed:'] + vol_selection.errors + vol_check.errors }}"
+      when: (vol_selection.errors + vol_check.errors) | length > 0
 
     - name: Read the array
       tags: [array_check]
@@ -53,32 +89,16 @@
         - name: Read storage system
           hitachivantara.vspone_block.vsp.hv_storagesystem_facts:
             connection_info: "{{ vsp_primary_connection_info }}"
-          register: vol_system
-
-        - name: Check the serial matches the credential
-          ansible.builtin.assert:
-            that: (vol_system.ansible_facts.storage_system.serial_number | string) == (vsp_primary_serial | string)
-            fail_msg: The array at {{ vsp_primary_address }} is not serial {{ vsp_primary_serial }}.
-            quiet: true
+          async: "{{ vol_async }}"
+          poll: 0
+          register: vol_job_system
 
         - name: Read pools
           hitachivantara.vspone_block.vsp.hv_storagepool_facts:
             connection_info: "{{ vsp_primary_connection_info }}"
-          register: vol_pools
-
-        - name: Read ports
-          hitachivantara.vspone_block.vsp.hv_storage_port_facts:
-            connection_info: "{{ vsp_primary_connection_info }}"
-            spec: "{{ {'port_ids': vol_chosen_ports} if vol_chosen_ports | length > 0 else omit }}"
-          register: vol_ports_now
-
-        - name: Read host groups
-          hitachivantara.vspone_block.vsp.hv_hg_facts:
-            connection_info: "{{ vsp_primary_connection_info }}"
-            spec: >-
-              {{ {'query': ['wwns', 'ldevs']}
-                 | combine({'port_ids': vol_chosen_ports} if vol_chosen_ports | length > 0 else {}) }}
-          register: vol_hgs
+          async: "{{ vol_async }}"
+          poll: 0
+          register: vol_job_pools
 
         - name: Find free volume IDs
           hitachivantara.vspone_block.vsp.hv_ldev_facts:
@@ -87,41 +107,92 @@
               {{ {'query': ['free_ldev_id'], 'count': vol_count | int}
                  | combine({'start_ldev_id': vol_ldev_range.start | string} if vol_ldev_range.start not in [None, '', 'None'] else {})
                  | combine({'end_ldev_id': vol_ldev_range.end | string} if vol_ldev_range.end not in [None, '', 'None'] else {}) }}
-          register: vol_free
+          async: "{{ vol_async }}"
+          poll: 0
+          register: vol_job_free
+
+        - name: Read the chosen ports
+          hitachivantara.vspone_block.vsp.hv_storage_port_facts:
+            connection_info: "{{ vsp_primary_connection_info }}"
+            spec:
+              port_ids: "{{ vol_chosen_ports }}"
+          async: "{{ vol_async }}"
+          poll: 0
+          register: vol_job_ports
+          when: vol_chosen_ports | length > 0
+
+        - name: Read host group names on the chosen ports
+          hitachivantara.vspone_block.vsp.hv_hg_facts:
+            connection_info: "{{ vsp_primary_connection_info }}"
+            spec:
+              port_ids: "{{ vol_chosen_ports }}"
+          async: "{{ vol_async }}"
+          poll: 0
+          register: vol_job_names
+          when: vol_chosen_ports | length > 0
+
+        - name: Read the servers' own host groups
+          hitachivantara.vspone_block.vsp.hv_hg_facts:
+            connection_info: "{{ vsp_primary_connection_info }}"
+            spec:
+              port_ids: ["{{ vol_item.port }}"]
+              name: "{{ vol_item.name }}"
+              query: [wwns, ldevs]
+          async: "{{ vol_async }}"
+          poll: 0
+          loop: "{{ vol_check.existing }}"
+          loop_control:
+            loop_var: vol_item
+            label: "{{ vol_item.port }} {{ vol_item.name }}"
+          register: vol_job_details
+
+        - name: Wait for the array reads
+          ansible.builtin.async_status:
+            jid: "{{ vol_item.job.ansible_job_id }}"
+          loop: >-
+            {{ {'system': vol_job_system, 'pools': vol_job_pools, 'free': vol_job_free, 'ports': vol_job_ports,
+                'names': vol_job_names} | vsp_async_jobs(vol_job_details, 'details') }}
+          loop_control:
+            loop_var: vol_item
+            label: "{{ vol_item.key }}"
+          register: vol_reads
+          until: vol_reads.finished
+          retries: "{{ (vol_async / 2) | int }}"
+          delay: 2
 
         - name: Keep array facts
           ansible.builtin.set_fact:
+            vol_system: "{{ (vol_reads.results | selectattr('vol_item.key', 'equalto', 'system') | first).ansible_facts.storage_system }}"
             vol_facts:
-              pools: "{{ vol_pools.ansible_facts.storage_pool | default([]) }}"
-              ports: "{{ vol_ports_now.ansible_facts.port_data | default([]) }}"
-              host_groups: "{{ vol_hgs.ansible_facts.hostGroups | default([]) }}"
-              free_ldev_ids: "{{ vol_free.ansible_facts.free_ldev_ids | default([]) }}"
+              pools: "{{ (vol_reads.results | selectattr('vol_item.key', 'equalto', 'pools') | first).ansible_facts.storage_pool | default([]) }}"
+              free_ldev_ids: "{{ (vol_reads.results | selectattr('vol_item.key', 'equalto', 'free') | first).ansible_facts.free_ldev_ids | default([]) }}"
+              ports: >-
+                {{ (vol_reads.results | selectattr('vol_item.key', 'equalto', 'ports') | map(attribute='ansible_facts.port_data')
+                    | first | default(none)) }}
+              host_groups: >-
+                {{ (vol_reads.results | selectattr('vol_item.key', 'equalto', 'details')
+                    | map(attribute='ansible_facts.hostGroups') | flatten)
+                   + (vol_reads.results | selectattr('vol_item.key', 'equalto', 'names')
+                      | map(attribute='ansible_facts.hostGroups') | flatten) | vsp_unique_host_groups }}
 
-    - name: Work out WWN placement data
-      ansible.builtin.set_fact:
-        vol_placement: >-
-          {{ {'serial': vsp_primary_serial | string, 'nameserver': {}} }}
+        - name: Check the serial matches the credential
+          ansible.builtin.assert:
+            that: (vol_system.serial_number | string) == (vsp_primary_serial | string)
+            fail_msg: The array at {{ vsp_primary_address }} is not serial {{ vsp_primary_serial }}.
+            quiet: true
 
     - name: Plan
       ansible.builtin.set_fact:
+        vol_stale: "{{ vol_check.existing | vsp_index_stale(vol_facts.host_groups) }}"
         vol_plan: >-
-          {{ {'name': vol_name | default(''), 'first_number': vol_first_number | default(1) | int,
-              'count': vol_count | default(1) | int, 'size': vol_size | default(0) | int, 'unit': vol_unit | default('GiB'),
-              'pool_id': (vol_pool | default('') | vsp_label_value).split(':')[0],
-              'capacity_saving': vol_capacity_saving | default('Disabled'),
-              'data_reduction_share': vol_data_reduction_share | default('No'),
-              'tiering_policy': vol_tiering_policy | default('Default'),
-              'lun_alignment': vol_lun_alignment | default('Yes'), 'alua': vol_alua | default('No'),
-              'fallback': 'Put it on every chosen port' in (vol_fallback | default([]) if vol_fallback is not string
-                                                          else vol_fallback.splitlines()),
-              'ports': (vol_ports | default([]) if vol_ports is not string else vol_ports.splitlines()) | map('vsp_label_value') | list}
-             | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups, vol_facts.free_ldev_ids,
-                               vol_facts.ports | default(none), vol_placement) }}
+          {{ vol_answers | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups,
+                                           vol_facts.free_ldev_ids, vol_facts.ports | default(none),
+                                           {'serial': vsp_primary_serial | string, 'nameserver': {}}) }}
 
     - name: Stop on problems
       ansible.builtin.fail:
-        msg: "{{ ['Nothing was changed:'] + vol_selection.errors + vol_plan.errors }}"
-      when: (vol_selection.errors + vol_plan.errors) | length > 0
+        msg: "{{ ['Nothing was changed:'] + vol_stale + vol_plan.errors }}"
+      when: (vol_stale + vol_plan.errors) | length > 0
 
     - name: Show the plan
       ansible.builtin.debug:
@@ -139,64 +210,67 @@
               {{ {'ldev_id': vol_item.ldev_id | string, 'pool_id': vol_item.pool_id, 'size': vol_item.size,
                   'name': vol_item.name, 'capacity_saving': vol_item.capacity_saving,
                   'data_reduction_share': vol_item.data_reduction_share}
-                 | combine({'tiering_policy': {'tier_level': vol_item.tier_level}} if vol_item.tier_level is not none else {}) }}
+                 | combine({'tiering_policy': {'tier_level': vol_item.tier_level}} if vol_item.tier_level is not none else {})
+                 | combine({'is_alua_enabled': true} if vol_answers.alua == 'Yes' else {}) }}
+          async: "{{ vol_async }}"
+          poll: 0
           loop: "{{ vol_plan.volumes }}"
           loop_control:
             loop_var: vol_item
             label: "{{ vol_item.ldev_hex }} {{ vol_item.name }}"
+          register: vol_job_volumes
 
-        - name: Enable ALUA
-          hitachivantara.vspone_block.vsp.hv_ldev:
-            connection_info: "{{ vsp_primary_connection_info }}"
-            state: present
-            spec:
-              ldev_id: "{{ vol_item.ldev_id | string }}"
-              is_alua_enabled: true
-          loop: "{{ vol_plan.volumes }}"
+        - name: Wait for the volumes
+          ansible.builtin.async_status:
+            jid: "{{ vol_item.ansible_job_id }}"
+          loop: "{{ vol_job_volumes.results }}"
           loop_control:
             loop_var: vol_item
-            label: "{{ vol_item.ldev_hex }}"
-          when: (vol_alua | default('No')) == 'Yes'
+            label: "{{ vol_item.vol_item.ldev_hex }}"
+          register: vol_done_volumes
+          until: vol_done_volumes.finished
+          retries: "{{ (vol_async / 2) | int }}"
+          delay: 2
 
-        - name: Create host groups
-          hitachivantara.vspone_block.vsp.hv_hg:
-            connection_info: "{{ vsp_primary_connection_info }}"
-            state: present
-            spec: >-
-              {{ {'name': vol_item.name, 'port_id': vol_item.port, 'wwns': vol_item.wwns, 'host_mode': vol_item.host_mode}
-                 | combine({'host_mode_options': vol_item.host_mode_options} if vol_item.host_mode_options | length > 0 else {}) }}
-          loop: "{{ vol_plan.host_groups_create }}"
+        - name: Create host groups and present the volumes (ports in parallel)
+          ansible.builtin.include_tasks: tasks/attach_wave.yml
+          loop: "{{ vol_plan.waves }}"
           loop_control:
-            loop_var: vol_item
-            label: "{{ vol_item.port }} {{ vol_item.name }}"
+            loop_var: vol_wave
+            index_var: vol_wave_index
 
-        - name: Present volumes at their LUNs
-          hitachivantara.vspone_block.vsp.hv_hg:
+        - name: Read the host groups back
+          hitachivantara.vspone_block.vsp.hv_hg_facts:
             connection_info: "{{ vsp_primary_connection_info }}"
-            state: present
             spec:
-              state: present_ldev
+              port_ids: ["{{ vol_item.port }}"]
               name: "{{ vol_item.name }}"
-              port_id: "{{ vol_item.port }}"
-              lun_paths: "{{ vol_item.lun_paths }}"
+              query: [ldevs]
+          async: "{{ vol_async }}"
+          poll: 0
           loop: "{{ vol_plan.mappings }}"
           loop_control:
             loop_var: vol_item
             label: "{{ vol_item.port }} {{ vol_item.name }}"
+          register: vol_job_after
 
-        - name: Read host groups again
-          hitachivantara.vspone_block.vsp.hv_hg_facts:
-            connection_info: "{{ vsp_primary_connection_info }}"
-            spec:
-              port_ids: "{{ vol_plan.mappings | map(attribute='port') | unique | list }}"
-              query: [wwns, ldevs]
-          register: vol_hgs_after
+        - name: Wait for the read-back
+          ansible.builtin.async_status:
+            jid: "{{ vol_item.ansible_job_id }}"
+          loop: "{{ vol_job_after.results }}"
+          loop_control:
+            loop_var: vol_item
+            label: "{{ vol_item.vol_item.port }} {{ vol_item.vol_item.name }}"
+          register: vol_after
+          until: vol_after.finished
+          retries: "{{ (vol_async / 2) | int }}"
+          delay: 2
 
         - name: Check every volume is presented at its planned LUN
           ansible.builtin.assert:
             that:
               - >-
-                (vol_hgs_after.ansible_facts.hostGroups
+                (vol_after.results | map(attribute='ansible_facts.hostGroups') | flatten
                  | selectattr('port_id', 'equalto', vol_item.0.port)
                  | selectattr('host_group_name', 'equalto', vol_item.0.name)
                  | map(attribute='lun_paths') | flatten
@@ -217,13 +291,24 @@
               - "Planned volumes: {{ vol_plan.volumes | map(attribute='ldev_hex') | join(', ') }}"
               - "Check them in the array before running again; re-running will not reuse IDs that now exist."
 
-    - name: Refresh this array's template
-      ansible.builtin.include_role:
-        name: vsp_array_refresh
-      when: vol_apply | bool
+      always:
+        - name: Work out organisation and credentials from this job
+          ansible.builtin.include_role:
+            name: toolkit_bootstrap
+            tasks_from: context
+          when: awx_job_id is defined
+
+        - name: Refresh this array's template in the background
+          ansible.builtin.include_role:
+            name: vsp_refresh_launch
+          vars:
+            vsp_refresh_launch_credentials: >-
+              {{ toolkit_bootstrap_job_credentials | rejectattr('id', 'equalto', toolkit_bootstrap_aap_cred.id)
+                 | map(attribute='id') | list }}
+          when: awx_job_id is defined
 
     - name: Report
       ansible.builtin.debug:
         msg: >-
-          {{ ('Done: ' ~ (vol_plan.volumes | length) ~ ' volume(s) created and presented; survey refreshed.')
+          {{ ('Done: ' ~ (vol_plan.volumes | length) ~ ' volume(s) created and presented.')
              if vol_apply | bool else 'Dry run only: nothing was changed. Run again with Apply.' }}

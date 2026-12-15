@@ -43,3 +43,18 @@
         vsp_server_inventory_input_errors: "{{ srv_parsed.errors }}"
         vsp_server_inventory_on_existing: "{{ 'update' if (srv_on_existing | default('')) is search('Update') else 'fail' }}"
         vsp_server_inventory_apply: "{{ (srv_run_mode | default('Dry run')) == 'Apply' }}"
+
+    - name: Refresh the arrays' Create and Attach templates in the background
+      when:
+        - awx_job_id is defined
+        - (srv_run_mode | default('Dry run')) == 'Apply'
+        - (vsp_server_inventory_plan.counts['create'] + vsp_server_inventory_plan.counts['update']) > 0
+      block:
+        - name: Work out organisation and AAP credential from this job
+          ansible.builtin.include_role:
+            name: toolkit_bootstrap
+            tasks_from: context
+
+        - name: Launch the refreshes
+          ansible.builtin.include_role:
+            name: vsp_refresh_launch

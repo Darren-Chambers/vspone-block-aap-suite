@@ -96,7 +96,7 @@
       {{ {'name': vsp_array_onboard_cred_name, 'description': vsp_array_onboard_description,
           'organization': toolkit_bootstrap_org_id | int, 'credential_type': vsp_array_onboard_type_id | int,
           'inputs': vsp_array_onboard_inputs} }}
-  register: vsp_array_onboard_api
+  register: vsp_array_onboard_created
   when:
     - vsp_array_onboard_apply | bool
     - vsp_array_onboard_existing | length == 0

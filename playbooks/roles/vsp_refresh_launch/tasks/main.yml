@@ -1,0 +1,53 @@
+---
+- name: Look up the Refresh template
+  aap_api:
+    all_pages: true
+    path: "/job_templates/?name={{ vsp_refresh_launch_template | urlencode }}"
+  register: vsp_refresh_launch_api
+
+- name: Keep the Refresh template
+  ansible.builtin.set_fact:
+    vsp_refresh_launch_jt: "{{ vsp_refresh_launch_api['items'][0] if vsp_refresh_launch_api['items'] | length > 0 else {} }}"
+
+- name: Find every array credential
+  when:
+    - vsp_refresh_launch_jt | length > 0
+    - vsp_refresh_launch_credentials | length == 0
+  block:
+    - name: Look up the array credential type
+      aap_api:
+        all_pages: true
+        path: "/credential_types/?name={{ vsp_refresh_launch_type | urlencode }}"
+      register: vsp_refresh_launch_api
+
+    - name: Look up array credentials
+      aap_api:
+        all_pages: true
+        path: "/credentials/?credential_type={{ vsp_refresh_launch_api['items'][0].id }}&organization={{ toolkit_bootstrap_org_id }}"
+      register: vsp_refresh_launch_creds
+      when: vsp_refresh_launch_api['items'] | length > 0
+
+- name: Work out which arrays to refresh
+  ansible.builtin.set_fact:
+    vsp_refresh_launch_ids: >-
+      {{ (vsp_refresh_launch_credentials | map('int') | list) if vsp_refresh_launch_credentials | length > 0
+         else (vsp_refresh_launch_creds.get('items', []) | map(attribute='id') | list) }}
+
+- name: Launch a refresh for each array
+  aap_api:
+    method: POST
+    path: "/job_templates/{{ vsp_refresh_launch_jt.id }}/launch/"
+    body: "{{ {'credentials': [toolkit_bootstrap_aap_cred.id | int, vsp_refresh_launch_item | int]} }}"
+  loop: "{{ vsp_refresh_launch_ids if vsp_refresh_launch_jt | length > 0 else [] }}"
+  loop_control:
+    loop_var: vsp_refresh_launch_item
+  register: vsp_refresh_launch_jobs
+
+- name: Report launched refreshes
+  ansible.builtin.debug:
+    msg: >-
+      {{ ('Refresh templates: launched job ' ~ (vsp_refresh_launch_jobs.results | map(attribute='json.job') | join(', '))
+          ~ ' in the background')
+         if vsp_refresh_launch_jobs.results | default([]) | length > 0 else
+         ('Refresh templates: nothing to refresh' if vsp_refresh_launch_jt | length > 0
+          else "Refresh templates: '" ~ vsp_refresh_launch_template ~ "' not found, run Bootstrap") }}

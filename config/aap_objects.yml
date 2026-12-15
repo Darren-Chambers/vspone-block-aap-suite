@@ -40,7 +40,9 @@ job_templates:
     aap_credential: true
 
   - name: "Storage Toolkit | Arrays | Refresh"
-    description: "Read one array and create or update its Create and Attach template (pick the array at launch)"
+    description: >-
+      Updates one array's Create and Attach template (its lists of servers, pools and ports). Runs by itself after
+      Apply, Import, Register and Onboard; run it by hand after changes made outside the toolkit. Pick the array at launch.
     playbook: playbooks/arrays_refresh.yml
     aap_credential: true
     ask_credential_on_launch: true

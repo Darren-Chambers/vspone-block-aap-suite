@@ -2,4 +2,6 @@
 # Generated template: "<prefix><array credential name without 'Storage Toolkit | '>"
 vsp_array_refresh_template_prefix: "Storage Toolkit | Volumes | Create and Attach | "
 vsp_array_refresh_playbook: playbooks/volumes_create_attach.yml
-vsp_array_refresh_description: "Create volumes and attach them to servers (FC) on this array"
+vsp_array_refresh_description: >-
+  Create volumes and attach them to servers (FC) on this array. The server, pool and port lists are as of
+  {when}; they refresh after every Apply, Import, Register and Onboard, or run 'Storage Toolkit | Arrays | Refresh'.

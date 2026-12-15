@@ -214,3 +214,11 @@ def test_allowed_ports_errors_and_register_lines():
     assert servers[0]["connectivity"]["fc"]["wwns"] == [
         {"wwn": "20:00:00:00:aa:bb:b4:01", "nickname": "Y-HBA1", "allowed_ports": ["CL1-A", "CL3-A"]},
         {"wwn": "20:00:00:00:aa:bb:b4:02"}]
+
+
+def test_update_line_says_what_changed():
+    old = vs.parse_servers('name,osType,wwns\nG,LINUX,"20:00:00:00:aa:bb:c1:01,20:00:00:00:aa:bb:c1:02"\n')["servers"][0]
+    new = vs.parse_servers('name,osType,wwns,wwnsAllowedPorts\nG,LINUX,"20:00:00:00:aa:bb:c1:01,20:00:00:00:aa:bb:c1:02","CL1-B,CL2-B"\n')["servers"][0]
+    hosts = [{"id": 1, "name": "G", "description": "", "variables": vs.server_host_vars(old)}]
+    plan = vs.server_plan([new], hosts, [], {}, "update")
+    assert plan["items"][0]["summary"].startswith("update G (LINUX, FC x2): allowed ports")

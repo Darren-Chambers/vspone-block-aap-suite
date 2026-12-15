@@ -190,6 +190,117 @@ def attach_survey(array, pools, ports, host_groups, servers, server_groups, temp
     }
 
 
+def _place(servers, host_groups, ports, use_existing, fallback, placement=None, ports_now=None):
+    """Decide which host groups each server WWN goes in. Returns (targets, placed, errors, warnings).
+
+    For each WWN the first rule with an answer wins:
+      existing host group > allowed ports > nameserver fabric > fallback (opt-in) > stop.
+    With no ports chosen (use_existing) only existing host groups are used.
+    """
+    errors, warnings = [], []
+    placement = placement or {}
+    serial = str(placement.get("serial") or "")
+    nameserver = {_hex16(k): v for k, v in (placement.get("nameserver") or {}).items() if v}
+    observed = {}
+    for port in ports_now or []:
+        fabric = nameserver.get(_hex16(port.get("wwn")))
+        if fabric:
+            observed[port.get("port_id")] = fabric
+
+    targets = []  # {server, port, name, existing: hg or None, wwns, host_mode, host_mode_options}
+    placed = []   # {server, label, wwn, ports, rule}
+    by_port_name = {(hg.get("port_id"), hg.get("host_group_name")): hg for hg in host_groups or []}
+    for server in servers or []:
+        wwns = server.get("wwns") or []
+        if not wwns:
+            errors.append("%s has no FC WWNs" % server["name"])
+            continue
+        mode = OS_HOST_MODE.get(str(server.get("os_type", "")).upper().replace(" ", "_"))
+        if mode is None:
+            errors.append("%s has unknown OS type %r" % (server["name"], server.get("os_type")))
+            continue
+        existing = _server_hgs({"wwns": wwns}, host_groups)
+        per_port = {}
+        for item in wwns:
+            item = item if isinstance(item, dict) else {"wwn": item}
+            hexw = _hex16(item.get("wwn"))
+            label = "%s %s" % (item.get("nickname") or server["name"], hexw.upper())
+            in_hgs = [hg for hg in existing if hexw in {_hex16(w.get("id")) for w in hg.get("wwns") or []}]
+            allowed = _allowed_ports(item, serial)
+            ns_fabric = nameserver.get(hexw)
+            if ns_fabric:
+                wrong = [p for p in allowed if observed.get(p) and observed[p] != ns_fabric]
+                if wrong:
+                    errors.append("%s (%s) is allowed on %s, which the nameserver shows outside its fabric %s"
+                                  % (label, server["name"], ", ".join(wrong), ns_fabric))
+                    continue
+            confirmed = " (confirmed by nameserver)" if ns_fabric else ""
+            result, rule = [], None
+            if use_existing:
+                if in_hgs:
+                    result, rule = [hg["port_id"] for hg in in_hgs], "existing host group"
+                else:
+                    message = ("%s has no host groups on this array: choose ports for new host groups" % server["name"]
+                               if not existing else
+                               "%s (%s) is in no host group on this array: choose ports" % (label, server["name"]))
+                    if message not in errors:
+                        errors.append(message)
+                    continue
+            else:
+                on_chosen = [hg["port_id"] for hg in in_hgs if hg.get("port_id") in ports]
+                if on_chosen:
+                    result, rule = on_chosen, "existing host group"
+                elif allowed:
+                    result = [p for p in ports if p in allowed]
+                    rule = "allowed ports" + confirmed
+                    if not result:
+                        errors.append("%s (%s) is only allowed on %s; none of those was chosen"
+                                      % (label, server["name"], ", ".join(allowed)))
+                        continue
+                elif ns_fabric:
+                    result = [p for p in ports if observed.get(p) == ns_fabric]
+                    rule = "fabric %s, nameserver" % ns_fabric
+                    if not result:
+                        errors.append("%s (%s) is in fabric %s; no chosen port is in that fabric"
+                                      % (label, server["name"], ns_fabric))
+                        continue
+                elif fallback:
+                    result, rule = list(ports), "fallback: every chosen port"
+                else:
+                    errors.append("%s (%s): can't work out which ports it reaches. Give it allowed ports on the "
+                                  "server record, or tick 'Put it on every chosen port'" % (label, server["name"]))
+                    continue
+            placed.append({"server": server["name"], "label": label, "wwn": hexw.upper(), "ports": result,
+                           "rule": rule})
+            for port in result:
+                per_port.setdefault(port, []).append(item)
+
+        for port, items in per_port.items():
+            on_port = [hg for hg in existing if hg.get("port_id") == port]
+            if on_port:
+                hg = on_port[0]
+                have = {_hex16(w.get("id")) for w in hg.get("wwns") or []}
+                missing = [_hex16(i.get("wwn")).upper() for i in items if _hex16(i.get("wwn")) not in have]
+                if missing:
+                    errors.append("host group %s on %s does not contain %s; adding WWNs to an existing host group "
+                                  "is not supported yet" % (hg["host_group_name"], port, ", ".join(missing)))
+                    continue
+                targets.append({"server": server["name"], "port": port, "name": hg["host_group_name"], "existing": hg})
+                continue
+            hg_name = server["name"][:MAX_HG_NAME]
+            if (port, hg_name) in by_port_name:
+                errors.append("host group %s already exists on %s with other WWNs" % (hg_name, port))
+                continue
+            targets.append({"server": server["name"], "port": port, "name": hg_name, "existing": None,
+                            "wwns": items, "host_mode": mode,
+                            "host_mode_options": server.get("host_mode_options") or []})
+    used = {port for t in targets for port in [t["port"]]}
+    for port in ports:
+        if port not in used:
+            warnings.append("port %s was chosen but no WWN may use it, so it is not used" % port)
+    return targets, placed, errors, warnings
+
+
 def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=None, placement=None):
     """Plan a Create and Attach run.
 
@@ -246,107 +357,10 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
     if len(ldev_ids) < count:
         errors.append("only %d free LDEV IDs available in the requested range; %d needed" % (len(ldev_ids), count))
 
-    # WWN placement. For each WWN the first rule with an answer wins:
-    #   existing host group > allowed ports > nameserver fabric > fallback (opt-in) > stop.
-    placement = placement or {}
-    serial = str(placement.get("serial") or "")
-    nameserver = {_hex16(k): v for k, v in (placement.get("nameserver") or {}).items() if v}
-    observed = {}
-    for port in ports_now or []:
-        fabric = nameserver.get(_hex16(port.get("wwn")))
-        if fabric:
-            observed[port.get("port_id")] = fabric
-    fallback = bool(answers.get("fallback"))
-
-    targets = []  # {server, port, name, existing: hg or None, wwns, host_mode, host_mode_options}
-    placed = []   # {server, label, wwn, ports, rule}
-    by_port_name = {(hg.get("port_id"), hg.get("host_group_name")): hg for hg in host_groups or []}
-    for server in servers or []:
-        wwns = server.get("wwns") or []
-        if not wwns:
-            errors.append("%s has no FC WWNs" % server["name"])
-            continue
-        mode = OS_HOST_MODE.get(str(server.get("os_type", "")).upper().replace(" ", "_"))
-        if mode is None:
-            errors.append("%s has unknown OS type %r" % (server["name"], server.get("os_type")))
-            continue
-        existing = _server_hgs({"wwns": wwns}, host_groups)
-        per_port = {}
-        for item in wwns:
-            item = item if isinstance(item, dict) else {"wwn": item}
-            hexw = _hex16(item.get("wwn"))
-            label = "%s %s" % (item.get("nickname") or server["name"], hexw.upper())
-            in_hgs = [hg for hg in existing if hexw in {_hex16(w.get("id")) for w in hg.get("wwns") or []}]
-            allowed = _allowed_ports(item, serial)
-            ns_fabric = nameserver.get(hexw)
-            if ns_fabric:
-                wrong = [p for p in allowed if observed.get(p) and observed[p] != ns_fabric]
-                if wrong:
-                    errors.append("%s (%s) is allowed on %s, which the nameserver shows outside its fabric %s"
-                                  % (label, server["name"], ", ".join(wrong), ns_fabric))
-                    continue
-            confirmed = " (confirmed by nameserver)" if ns_fabric else ""
-            result, rule = [], None
-            if use_existing:
-                if in_hgs:
-                    result, rule = [hg["port_id"] for hg in in_hgs], "existing host group"
-                elif allowed:
-                    result, rule = allowed, "allowed ports" + confirmed
-                else:
-                    message = ("%s has no host groups on this array: choose ports for new host groups" % server["name"]
-                               if not existing else
-                               "%s (%s) is in no host group on this array: choose ports" % (label, server["name"]))
-                    if message not in errors:
-                        errors.append(message)
-                    continue
-            else:
-                on_chosen = [hg["port_id"] for hg in in_hgs if hg.get("port_id") in ports]
-                if on_chosen:
-                    result, rule = on_chosen, "existing host group"
-                elif allowed:
-                    result = [p for p in ports if p in allowed]
-                    rule = "allowed ports" + confirmed
-                    if not result:
-                        errors.append("%s (%s) is only allowed on %s; none of those was chosen"
-                                      % (label, server["name"], ", ".join(allowed)))
-                        continue
-                elif ns_fabric:
-                    result = [p for p in ports if observed.get(p) == ns_fabric]
-                    rule = "fabric %s, nameserver" % ns_fabric
-                    if not result:
-                        errors.append("%s (%s) is in fabric %s; no chosen port is in that fabric"
-                                      % (label, server["name"], ns_fabric))
-                        continue
-                elif fallback:
-                    result, rule = list(ports), "fallback: every chosen port"
-                else:
-                    errors.append("%s (%s): can't work out which ports it reaches. Give it allowed ports on the "
-                                  "server record, or tick 'Put it on every chosen port'" % (label, server["name"]))
-                    continue
-            placed.append({"server": server["name"], "label": label, "wwn": hexw.upper(), "ports": result,
-                           "rule": rule})
-            for port in result:
-                per_port.setdefault(port, []).append(item)
-
-        for port, items in per_port.items():
-            on_port = [hg for hg in existing if hg.get("port_id") == port]
-            if on_port:
-                hg = on_port[0]
-                have = {_hex16(w.get("id")) for w in hg.get("wwns") or []}
-                missing = [_hex16(i.get("wwn")).upper() for i in items if _hex16(i.get("wwn")) not in have]
-                if missing:
-                    errors.append("host group %s on %s does not contain %s; adding WWNs to an existing host group "
-                                  "is not supported yet" % (hg["host_group_name"], port, ", ".join(missing)))
-                    continue
-                targets.append({"server": server["name"], "port": port, "name": hg["host_group_name"], "existing": hg})
-                continue
-            hg_name = server["name"][:MAX_HG_NAME]
-            if (port, hg_name) in by_port_name:
-                errors.append("host group %s already exists on %s with other WWNs" % (hg_name, port))
-                continue
-            targets.append({"server": server["name"], "port": port, "name": hg_name, "existing": None,
-                            "wwns": items, "host_mode": mode,
-                            "host_mode_options": server.get("host_mode_options") or []})
+    targets, placed, place_errors, place_warnings = _place(
+        servers, host_groups, ports, use_existing, bool(answers.get("fallback")), placement, ports_now)
+    errors.extend(place_errors)
+    warnings.extend(place_warnings)
 
     # LUNs
     used = {(t["port"], t["name"]): {int(p.get("lun")) for p in (t["existing"] or {}).get("lun_paths") or []}
@@ -421,7 +435,96 @@ def attach_plan(answers, servers, pools, host_groups, free_ldev_ids, ports_now=N
             h["name"], h["port"], h["host_mode"], ",".join(str(o) for o in h["host_mode_options"]) or "none",
             ", ".join("%s%s" % (w["wwn"], " (%s)" % w["nickname"] if w["nickname"] else "") for w in h["wwns"])))
     return {"errors": errors, "warnings": warnings, "volumes": volumes, "host_groups_create": hg_create,
-            "mappings": mappings, "placements": placed, "summary": summary}
+            "mappings": mappings, "placements": placed, "summary": summary,
+            "waves": _waves(mappings, hg_create)}
+
+
+def _waves(mappings, hg_create):
+    """Host group operations grouped so no two in a wave touch the same port (the collection picks
+    the next free host group number itself, so creates on one port must not overlap).
+    Each item: {port, name, new, lun_paths[, wwns, host_mode, host_mode_options]}."""
+    creates = {(h["port"], h["name"]): h for h in hg_create}
+    by_port = {}
+    for m in mappings:
+        item = {"port": m["port"], "name": m["name"], "new": m["new"], "lun_paths": m["lun_paths"]}
+        if m["new"]:
+            h = creates[(m["port"], m["name"])]
+            item.update({"wwns": h["wwns"], "host_mode": h["host_mode"], "host_mode_options": h["host_mode_options"]})
+        by_port.setdefault(m["port"], []).append(item)
+    waves = []
+    while any(by_port.values()):
+        waves.append([items.pop(0) for items in by_port.values() if items])
+    return waves
+
+
+def hg_index(host_groups):
+    """WWN -> host groups it is in, from hv_hg_facts (query wwns). Stored on each array's Create and
+    Attach template by Refresh so the job can check placement before reading the array.
+    Returns {WWN (16 hex, upper): [[port, host group number, host group name], ...]}."""
+    index = {}
+    for hg in host_groups or []:
+        for w in hg.get("wwns") or []:
+            index.setdefault(_hex16(w.get("id")).upper(), []).append(
+                [hg.get("port_id"), hg.get("host_group_id"), hg.get("host_group_name")])
+    return index
+
+
+def _index_host_groups(index, servers):
+    """Host group stubs (no LUNs) for the selected servers' WWNs, rebuilt from the index."""
+    stubs = {}
+    for server in servers or []:
+        for item in server.get("wwns") or []:
+            hexw = _hex16(item.get("wwn") if isinstance(item, dict) else item).upper()
+            for port, number, name in (index or {}).get(hexw, []):
+                stub = stubs.setdefault((port, name), {"port_id": port, "host_group_id": number,
+                                                       "host_group_name": name, "wwns": [], "lun_paths": []})
+                stub["wwns"].append({"id": hexw})
+    return list(stubs.values())
+
+
+def placement_check(answers, servers, index, serial=""):
+    """Placement only, from the server records and the Refresh index: no array calls.
+    Returns {errors, warnings, existing: [{port, name, wwns}]} where existing lists the host groups the
+    job must read in detail."""
+    ports = [p for p in answers.get("ports") or [] if p != PORT_EXISTING]
+    targets, _placed, errors, warnings = _place(
+        servers, _index_host_groups(index, servers), ports, not ports, bool(answers.get("fallback")),
+        {"serial": serial})
+    existing = [{"port": t["port"], "name": t["name"], "wwns": [w["id"] for w in t["existing"]["wwns"]]}
+                for t in targets if t["existing"]]
+    return {"errors": errors, "warnings": warnings, "existing": existing}
+
+
+def async_jobs(named, looped=None, looped_key="loop"):
+    """Started async jobs to wait for: {'key': name, 'job': registered result}, skipping tasks that did
+    not start (when: false). named: {name: registered result}; looped: a registered loop result."""
+    jobs = [{"key": k, "job": v} for k, v in (named or {}).items()]
+    jobs += [{"key": looped_key, "job": r} for r in (looped or {}).get("results", [])]
+    return [j for j in jobs if isinstance(j["job"], dict) and j["job"].get("ansible_job_id")]
+
+
+def unique_host_groups(host_groups):
+    """One entry per (port, name); the first wins, so put detailed reads before name-only ones."""
+    seen, result = set(), []
+    for hg in host_groups or []:
+        key = (hg.get("port_id"), hg.get("host_group_name"))
+        if key not in seen:
+            seen.add(key)
+            result.append(hg)
+    return result
+
+
+def index_stale(expected, host_groups):
+    """Errors when host groups the index pointed to have changed since the last Refresh."""
+    errors = []
+    for e in expected or []:
+        hg = next((h for h in host_groups or [] if h.get("port_id") == e["port"]
+                   and h.get("host_group_name") == e["name"]), None)
+        have = {_hex16(w.get("id")).upper() for w in (hg or {}).get("wwns") or []}
+        if hg is None or not set(e["wwns"]) <= have:
+            errors.append("host group %s on %s has changed since the last refresh: run "
+                          "'Storage Toolkit | Arrays | Refresh' for this array" % (e["name"], e["port"]))
+    return errors
 
 
 NON_SERVER_GROUPS = {"all", "ungrouped", "vsp_servers", "vsp_reachable", "vsp_server_groups"}
@@ -490,4 +593,9 @@ class FilterModule(object):
             "vsp_parse_ldev_id": parse_ldev_id,
             "vsp_inventory_servers": inventory_servers,
             "vsp_selected_servers": selected_servers,
+            "vsp_hg_index": hg_index,
+            "vsp_placement_check": placement_check,
+            "vsp_index_stale": index_stale,
+            "vsp_async_jobs": async_jobs,
+            "vsp_unique_host_groups": unique_host_groups,
         }

@@ -4,7 +4,7 @@
 
 `Storage Toolkit | Arrays | Refresh` reads **one array** (pick its credential at launch) and creates or updates that array's template, **`Storage Toolkit | Volumes | Create and Attach | <array>`**. Its survey lists the array's pools with free capacity, its FC target ports, and every FC server and server group from the `Storage Toolkit | Servers` inventory, showing where each server already has storage on this array. Refresh changes nothing on the array.
 
-Run it the first time you use an array and whenever its pools, ports or your servers change. Create and Attach refreshes its own array after every Apply, and you can add an AAP schedule to Refresh to keep lists current.
+It runs by itself, as a separate background job, after Bootstrap, Onboard, Register, Import and every Create and Attach *Apply*. Run it by hand only after changes made outside the toolkit (VSP360, Storage Navigator). It also stores a WWN → host group index in the template's extra variables, which Create and Attach uses to check placement before calling the array.
 
 ## Create and Attach (FC)
 
@@ -28,7 +28,7 @@ Run it the first time you use an array and whenever its pools, ports or your ser
 Nothing is guessed. For each WWN the first rule that gives an answer wins:
 
 1. **Existing host group**: the WWN is already in a host group of this server on the port.
-2. **Allowed ports**: `wwnsAllowedPorts` on the server record (only those that apply to this array).
+2. **Allowed ports**: `wwnsAllowedPorts` on the server record (only those that apply to this array). They only filter the ports you chose: with no ports chosen they are not used.
 3. **Nameserver**: the chosen ports in the same SAN fabric as the WWN (coming with switch onboarding).
 4. **Fallback**: every chosen port, only if *Put it on every chosen port* is ticked. Otherwise the job stops and names the WWN.
 
@@ -41,12 +41,15 @@ Rules whose data is missing are skipped. When switches are onboarded, allowed po
 
 Adding a WWN to an existing host group is not supported yet: the job stops if a placement needs it.
 
+A chosen port that no WWN may use is reported as a warning.
+
 ### What happens
 
-1. The array is read live: serial (must match the credential), pools, host groups and **free LDEV IDs**.
-2. The plan is built and checked: pool capacity and type, name length, free IDs, host groups (reused when the server already has one on the port, created otherwise, never another server's), and LUNs. Any problem stops the job before a change.
-3. With Apply: volumes are created with the planned IDs, new host groups are created with WWN nicknames, host mode and host mode options from the server record, volumes are presented at the planned LUNs, and the result is read back and checked LUN by LUN.
-4. The array's template is refreshed.
+1. **Placement check, no array calls**: from the server records and the template's host group index. Most mistakes stop here in seconds.
+2. **Array reads, in parallel**: serial (must match the credential), pools, free LDEV IDs, the chosen ports and their host group names, and in detail only the servers' own host groups. If one of those changed since the last refresh, the job stops and asks for a Refresh.
+3. **Plan and checks**: pool capacity and type, name length, free IDs, host groups (reused when the server already has one on the port, created otherwise, never another server's), and LUNs. Any problem stops the job before a change.
+4. **With Apply**: volumes are created in parallel with the planned IDs (ALUA set in the same call); each new host group is created with its WWNs (and nicknames), host mode, options and LUNs in one call, different ports in parallel (never two operations on one port at once); existing host groups get the new LUNs; the result is read back and checked LUN by LUN.
+5. **Refresh is launched** as a separate job; this job does not wait for it.
 
 If a step fails part-way, the job lists the planned volume IDs so you can check them; it never deletes anything.
 
