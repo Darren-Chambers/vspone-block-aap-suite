@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Versions follow [Semantic
 ## [0.1.0] - Unreleased
 
 ### Fixed
+- Fabrics | Onboard: the report showed slot Fabric A whatever was chosen; a slot already used by another fabric now stops the job; the slot question has no default.
 - Allowed ports no longer choose ports by themselves when no ports are chosen; a chosen port that no WWN may use is reported.
 - Create and Attach no longer pairs WWNs with ports by order.
 - AAP API request bodies now send ids as integers on ansible-core 2.16 (AAP 2.5 execution environments); CI tests on 2.16 and latest.

@@ -45,3 +45,12 @@ def test_template_errors():
     assert "does not accept" in vf.template_errors({"host_alias": "{server}.{hba}"})[0]
     long_name = "x" * 40 + "_{server}_{hba}_{wwn}"
     assert "at most 64 characters" in vf.template_errors({"host_alias": long_name})[0]
+
+
+def test_slot_owner_compares_ids_as_text():
+    creds = [{"name": "Storage Toolkit | Fabric CoE_FabA", "credential_type": 41, "inputs": {"fabric_wwn": "10:00:aa"}},
+             {"name": "Storage Toolkit | Fabric CoE_FabB", "credential_type": "42", "inputs": {"fabric_wwn": "10:00:bb"}}]
+    assert vf.slot_owner(creds, "41", "10:00:BB") == "Storage Toolkit | Fabric CoE_FabA"
+    assert vf.slot_owner(creds, 41, "10:00:aa") == ""
+    assert vf.slot_owner(creds, 42, "10:00:cc") == "Storage Toolkit | Fabric CoE_FabB"
+    assert vf.slot_owner([], 41, "x") == ""

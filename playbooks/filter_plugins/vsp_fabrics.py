@@ -141,6 +141,17 @@ def fos_vfid(value):
     return int(text) if text.isdigit() else -1
 
 
+def slot_owner(credentials, type_id, fabric_wwn):
+    """Name of another fabric's credential already using this slot (credential type), or ''.
+    Ids are compared as text, so it works whether the API returns them as numbers or strings."""
+    for cred in credentials or []:
+        same_type = str(cred.get("credential_type")) == str(type_id)
+        other_fabric = str((cred.get("inputs") or {}).get("fabric_wwn", "")).lower() != str(fabric_wwn or "").lower()
+        if same_type and other_fabric:
+            return str(cred.get("name", ""))
+    return ""
+
+
 class FilterModule(object):
     def filters(self):
         return {
@@ -152,4 +163,5 @@ class FilterModule(object):
             "vsp_fabric_model_token": model_token,
             "vsp_fabric_hba_token": hba_token,
             "vsp_fos_vfid": fos_vfid,
+            "vsp_fabric_slot_owner": slot_owner,
         }

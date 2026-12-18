@@ -57,11 +57,11 @@
     },
     {
       "question_name": "Fabric slot",
-      "question_description": "Fabric A is zoned first, Fabric B after the delay.",
+      "question_description": "Choose deliberately: each fabric needs its own slot. Fabric A is zoned first, Fabric B after the delay.",
       "variable": "fab_slot",
       "type": "multiplechoice",
       "required": true,
-      "default": "Fabric A",
+      "default": "",
       "choices": [
         "Fabric A",
         "Fabric B"

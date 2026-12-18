@@ -22,6 +22,8 @@
       token: "{{ (aap_api_token | trim) or omit }}"
       validate_certs: "{{ aap_api_validate_certs }}"
   vars:
+    # The slot letter is used by the role and by the report after it, so it lives here, not in include vars.
+    fab_slot_letter: "{{ 'B' if (fab_slot | default('')) == 'Fabric B' else 'A' }}"
     fab_https_value: >-
       {{ {'HTTPS without certificate check': 'self', 'HTTPS with certificate check': 'true', 'HTTP': 'false'}
          [fab_https | default('HTTPS without certificate check')] }}
@@ -40,7 +42,8 @@
           - fab_username | default('') | trim | length > 0
           - fab_password | default('') | length > 0
           - fab_vfid_value == '' or fab_vfid_value is match('^[0-9]{1,3}$')
-        fail_msg: Switch address, username and password are required; the VF ID must be empty or a number.
+          - fab_slot | default('') in ['Fabric A', 'Fabric B']
+        fail_msg: Switch address, username, password and fabric slot are required; the VF ID must be empty or a number.
         quiet: true
 
     - name: Check the name templates
@@ -107,7 +110,7 @@
         vsp_fabric_onboard_identity: "{{ fab_identity }}"
         vsp_fabric_onboard_inputs: "{{ fab_inputs }}"
         vsp_fabric_onboard_name: "{{ fab_credential_name | default('') | trim }}"
-        vsp_fabric_onboard_slot: "{{ 'B' if (fab_slot | default('Fabric A')) == 'Fabric B' else 'A' }}"
+        vsp_fabric_onboard_slot: "{{ fab_slot_letter }}"
         vsp_fabric_onboard_on_existing: "{{ 'update' if (fab_on_existing | default('')) is search('Update') else 'fail' }}"
         vsp_fabric_onboard_apply: "{{ (fab_run_mode | default('Dry run')) == 'Apply' }}"
 
@@ -117,7 +120,7 @@
           {{ [('APPLY' if (fab_run_mode | default('Dry run')) == 'Apply' else 'DRY RUN') ~ ': '
               ~ (('update ' ~ vsp_fabric_onboard_existing.name) if vsp_fabric_onboard_existing | length > 0
                  else ('create ' ~ vsp_fabric_onboard_cred_name))
-              ~ ' (' ~ vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot] ~ ')',
+              ~ ' (Storage Toolkit | Fabric ' ~ fab_slot_letter ~ ')',
               'Fabric ' ~ fab_identity.fabric_name ~ ': principal switch ' ~ fab_identity.principal_switch
                 ~ ' (' ~ fab_identity.fabric_wwn ~ '), ' ~ fab_identity.switches ~ ' switch(es), login OK'
                 ~ ((', VF ' ~ fab_vfid_value) if fab_vfid_value else ''),

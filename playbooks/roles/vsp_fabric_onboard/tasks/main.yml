@@ -45,10 +45,10 @@
     vsp_fabric_onboard_cred_name: >-
       {{ vsp_fabric_onboard_name if vsp_fabric_onboard_name | length > 0 else
          'Storage Toolkit | Fabric ' ~ vsp_fabric_onboard_identity.fabric_name }}
-    vsp_fabric_onboard_slot_taken: >-
-      {{ vsp_fabric_onboard_api['items'] | rejectattr('inputs.fabric_wwn', 'equalto', vsp_fabric_onboard_identity.fabric_wwn)
-         | map(attribute='credential_type') | select('equalto', (vsp_fabric_onboard_types
-         | selectattr('name', 'equalto', vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot]) | first).id) | list | length > 0 }}
+    vsp_fabric_onboard_slot_owner: >-
+      {{ vsp_fabric_onboard_api['items'] | vsp_fabric_slot_owner((vsp_fabric_onboard_types
+         | selectattr('name', 'equalto', vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot]) | first).id,
+         vsp_fabric_onboard_identity.fabric_wwn) }}
 
 - name: Keep the existing credential
   ansible.builtin.set_fact:
@@ -72,14 +72,14 @@
     - vsp_fabric_onboard_existing | length > 0
     - vsp_fabric_onboard_existing.credential_type | int != vsp_fabric_onboard_type_id | int
 
-- name: Warn when another fabric already uses this slot
-  ansible.builtin.debug:
+- name: Stop when another fabric already uses this slot
+  ansible.builtin.fail:
     msg: >-
-      WARNING: another fabric is already onboarded as {{ vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot] }}.
-      Templates take one Fabric A and one Fabric B credential; pick the pair at launch.
+      {{ vsp_fabric_onboard_type_names[vsp_fabric_onboard_slot] }} is already taken by
+      {{ vsp_fabric_onboard_slot_owner | to_json }}. Choose the other fabric slot, or delete that credential first.
   when:
     - vsp_fabric_onboard_existing | length == 0
-    - vsp_fabric_onboard_slot_taken | bool
+    - vsp_fabric_onboard_slot_owner | length > 0
 
 - name: Create the credential
   aap_api:

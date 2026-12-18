@@ -107,7 +107,7 @@ expect "bootstrap refreshes every array"     "Refresh templates: " admin_bootstr
 expect "no duplicate refreshes"             "already on the way)" admin_bootstrap.yml -e awx_job_id=500 -e bootstrap_run_mode=Apply
 
 # ---------- Fabrics | Onboard (switch reads skipped: identity supplied) ----------
-FAB=(fabrics_onboard.yml --skip-tags fabric_check -e awx_job_id=500 -e fab_address=192.0.2.70 -e fab_username=u
+FAB=(fabrics_onboard.yml --skip-tags fabric_check -e awx_job_id=500 -e "fab_slot='Fabric A'" -e fab_address=192.0.2.70 -e fab_username=u
      -e fab_password=SECRET-fab-pw -e '{"fab_identity": {"fabric_name": "CoE_FabX", "fabric_wwn": "10:00:00:00:00:00:00:a1",
      "principal_switch": "sw-x1", "switches": 2, "effective_config": "CoE_FabX", "devices": 12, "targets": 4, "initiators": 8}}')
 expect "fabric onboard dry run"             "DRY RUN: create Storage Toolkit | Fabric CoE_FabX (Storage Toolkit | Fabric A)" "${FAB[@]}"
@@ -115,8 +115,13 @@ expect "fabric onboard shows example names" "Example zone (Peer): PZ_B28_810045_
 expect "fabric onboard checks templates"    "unknown token(s) {host}" "${FAB[@]}" -e 'fab_host_alias={host}_{hba}'
 expect "fabric onboard apply"               "APPLY: create Storage Toolkit | Fabric CoE_FabX" "${FAB[@]}" -e fab_run_mode=Apply
 expect "fabric onboard refuses a duplicate" "already has the credential" "${FAB[@]}" -e fab_run_mode=Apply
+expect "report shows the chosen slot"      "APPLY: create Storage Toolkit | Fabric CoE_FabZ (Storage Toolkit | Fabric B)" "${FAB[@]}" -e fab_run_mode=Apply -e "fab_slot='Fabric B'" \
+  -e '{"fab_identity": {"fabric_name": "CoE_FabZ", "fabric_wwn": "10:00:00:00:00:00:00:c3", "principal_switch": "sw-z1", "switches": 1, "effective_config": "CoE_FabZ", "devices": 0, "targets": 0, "initiators": 0}}'
 expect "fabric keeps its slot"              "This fabric is onboarded as" "${FAB[@]}" -e fab_run_mode=Apply -e "fab_on_existing='Update if it exists'" -e "fab_slot='Fabric B'"
 expect "fabric onboard updates on request"  "APPLY: update Storage Toolkit | Fabric CoE_FabX" "${FAB[@]}" -e fab_run_mode=Apply -e "fab_on_existing='Update if it exists'"
+expect "a taken slot is refused" "Storage Toolkit | Fabric A is already taken by" "${FAB[@]}" -e fab_run_mode=Apply \
+  -e '{"fab_identity": {"fabric_name": "CoE_FabY", "fabric_wwn": "10:00:00:00:00:00:00:b2", "principal_switch": "sw-y1", "switches": 1, "effective_config": "CoE_FabY", "devices": 0, "targets": 0, "initiators": 0}}'
+expect "the slot must be chosen" "fabric slot are required" fabrics_onboard.yml --skip-tags fabric_check -e awx_job_id=500 -e fab_address=192.0.2.70 -e fab_username=u -e fab_password=p
 out="$(ansible-playbook "${FAB[@]}" -e fab_run_mode=Apply -e "fab_on_existing='Update if it exists'" -vvv 2>&1 || true)"
 if grep -q "SECRET-fab-pw" <<<"$out"; then echo "FAIL  fabric password appears in job output"; exit 1; fi
 echo "PASS  fabric password never appears in job output"
