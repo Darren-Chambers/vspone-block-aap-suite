@@ -288,3 +288,24 @@ def test_collection_report():
 def test_async_job_labels_name_the_host_group():
     jobs = vv.async_jobs({}, {"results": [{"ansible_job_id": "1", "vol_item": {"port": "CL1-B", "name": "Glasgow"}}]}, "details")
     assert jobs[0]["label"] == "Glasgow on CL1-B"
+
+
+def test_nameserver_map_from_both_fabrics():
+    ns = vv.nameserver_map({"CoE_FabA": [{"port_name": "20:00:00:00:aa:dd:c9:01"}, {"port_name": "50:06:0e:80:00:00:00:01"},
+                                         {"port_name": "10:00:00:00:00:00:00:99"}],
+                            "CoE_FabB": [{"port-name": "20:00:00:00:aa:dd:c9:02"}, {"port_name": "10:00:00:00:00:00:00:99"}]})
+    assert ns == {"20000000AADDC901": "CoE_FabA", "50060E8000000001": "CoE_FabA", "20000000AADDC902": "CoE_FabB"}
+
+
+def test_early_check_defers_to_the_nameserver_when_fabrics_exist():
+    index = vv.hg_index(HGS)
+    stop = vv.placement_check(answers(ports=["CL1-A"]), [DUBLIN], index, "810045")
+    assert len(stop["errors"]) == 2
+    wait = vv.placement_check(answers(ports=["CL1-A"]), [DUBLIN], index, "810045", fabrics=True)
+    assert wait["errors"] == []
+
+
+def test_unseen_wwn_is_explained():
+    placement = {"serial": "810045", "nameserver": {"50060e8000000001": "FabA"}}
+    plan = vv.attach_plan(answers(ports=["CL1-A"]), [DUBLIN], POOLS, HGS, [20, 21], NS_PORTS, placement)
+    assert any("not logged in to any onboarded fabric" in e for e in plan["errors"])

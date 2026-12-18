@@ -134,3 +134,10 @@
                 | map('reverse') | map('join', ' ') | list)
              + (['Stored in AAP; the password is encrypted in the credential.'] if (fab_run_mode | default('Dry run')) == 'Apply'
                 else ['Dry run only: nothing was stored. Run again with Apply.']) }}
+
+    - name: Attach the fabric to every array's Create and Attach template (background refresh)
+      ansible.builtin.include_role:
+        name: vsp_refresh_launch
+      when:
+        - awx_job_id is defined
+        - (fab_run_mode | default('Dry run')) == 'Apply'

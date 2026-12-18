@@ -266,9 +266,13 @@ def _place(servers, host_groups, ports, use_existing, fallback, placement=None, 
                         continue
                 elif fallback:
                     result, rule = list(ports), "fallback: every chosen port"
+                elif placement.get("defer_unplaced"):
+                    continue  # the early check: the nameserver, read later, may still place it
                 else:
-                    errors.append("%s (%s): can't work out which ports it reaches. Give it allowed ports on the "
-                                  "server record, or tick 'Put it on every chosen port'" % (label, server["name"]))
+                    unseen = (" It is not logged in to any onboarded fabric (check its cabling and that its port "
+                              "is online), so the nameserver cannot place it." if nameserver else "")
+                    errors.append("%s (%s): can't work out which ports it reaches.%s Give it allowed ports on the "
+                                  "server record, or tick 'Put it on every chosen port'" % (label, server["name"], unseen))
                     continue
             placed.append({"server": server["name"], "label": label, "wwn": hexw.upper(), "ports": result,
                            "rule": rule})
@@ -482,14 +486,15 @@ def _index_host_groups(index, servers):
     return list(stubs.values())
 
 
-def placement_check(answers, servers, index, serial=""):
+def placement_check(answers, servers, index, serial="", fabrics=False):
     """Placement only, from the server records and the Refresh index: no array calls.
     Returns {errors, warnings, existing: [{port, name, wwns}]} where existing lists the host groups the
-    job must read in detail."""
+    job must read in detail. With fabrics onboarded, WWNs no rule places yet are left for the
+    nameserver (read later) instead of stopping the job here."""
     ports = [p for p in answers.get("ports") or [] if p != PORT_EXISTING]
     targets, _placed, errors, warnings = _place(
         servers, _index_host_groups(index, servers), ports, not ports, bool(answers.get("fallback")),
-        {"serial": serial})
+        {"serial": serial, "defer_unplaced": bool(fabrics)})
     existing = [{"port": t["port"], "name": t["name"], "wwns": [w["id"] for w in t["existing"]["wwns"]]}
                 for t in targets if t["existing"]]
     return {"errors": errors, "warnings": warnings, "existing": existing}
@@ -532,6 +537,21 @@ def collection_report(needed, installed):
         extra = " (also found: %s)" % ", ".join(versions[1:]) if len(versions) > 1 else ""
         lines.append("%s %s %s (tested with %s, used for %s)%s" % (state, need["name"], used, need["tested"], need["for"], extra))
     return lines
+
+
+def nameserver_map(fabric_ns):
+    """{fabric name: brocade name server entries} -> {WWN (16 hex): fabric name}. Holds host HBAs and
+    array ports alike; a WWN seen in two fabrics (a miscabled port) is dropped from both."""
+    seen, result = {}, {}
+    for fabric, entries in (fabric_ns or {}).items():
+        for e in entries or []:
+            wwn = _hex16(e.get("port_name") or e.get("port-name") or "")
+            if len(wwn) == 16:
+                seen.setdefault(wwn, set()).add(fabric)
+    for wwn, fabrics in seen.items():
+        if len(fabrics) == 1:
+            result[wwn.upper()] = next(iter(fabrics))
+    return result
 
 
 def unique_host_groups(host_groups):
@@ -629,6 +649,7 @@ class FilterModule(object):
             "vsp_index_stale": index_stale,
             "vsp_async_jobs": async_jobs,
             "vsp_unique_host_groups": unique_host_groups,
+            "vsp_nameserver_map": nameserver_map,
             "vsp_collection_versions": collection_versions,
             "vsp_collection_report": collection_report,
         }

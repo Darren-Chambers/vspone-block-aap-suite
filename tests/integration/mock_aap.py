@@ -96,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
         if match and match.group(1) in COLLECTIONS:
             items = sorted(STATE[match.group(1)].values(), key=lambda x: x["id"])
             for key, values in query.items():
-                if key not in ("page", "page_size"):
+                if key not in ("page", "page_size", "order_by"):
                     if key.endswith("__in"):
                         items = [i for i in items if str(i.get(key[:-4])) in values[0].split(",")]
                     else:
@@ -111,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
             inv, kind = int(match.group(1)), match.group(2)
             items = sorted((x for x in STATE[kind].values() if x["inventory"] == inv), key=lambda x: x["id"])
             for key, values in query.items():
-                if key not in ("page", "page_size"):
+                if key not in ("page", "page_size", "order_by"):
                     items = [i for i in items if str(i.get(key)) == values[0]]
             return self._send(200, self._page(items, query))
         match = re.fullmatch(r"/(groups|job_templates)/(\d+)/(hosts|children|credentials|labels)/", path or "")

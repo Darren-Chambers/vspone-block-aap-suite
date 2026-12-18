@@ -21,7 +21,7 @@ Check a credential any time with **`Storage Toolkit | Admin | Validate Array Cre
 
 ## 2b. Onboard each SAN fabric (optional)
 
-Run **`Storage Toolkit | Fabrics | Onboard`** once per fabric (Fabric A, Fabric B): switch address and login, optional Virtual Fabric ID, zoning mode and name templates. It only reads the switch. Fabrics will let the toolkit place WWNs from the nameserver and zone servers (coming next).
+Run **`Storage Toolkit | Fabrics | Onboard`** once per fabric (Fabric A, Fabric B): switch address and login, optional Virtual Fabric ID, zoning mode and name templates. It only reads the switch. From then on every Create and Attach template carries both fabrics and places WWNs from the nameserver; zoning is coming next.
 
 ## 3. Add servers
 
@@ -52,7 +52,7 @@ Nothing is guessed. For each WWN the first rule that answers wins:
 
 1. **Existing host group**: the WWN is already in one of the server's host groups on a chosen port (or on any port with *existing host groups*).
 2. **Allowed ports**: the server record lists ports for this WWN (`wwnsAllowedPorts`, in the order of the WWNs). It only filters the ports you chose; it never picks ports by itself.
-3. **Nameserver**: chosen ports in the WWN's SAN fabric (when switches are onboarded; planned).
+3. **Nameserver**: chosen ports in the WWN's SAN fabric, read from the switches (when fabrics are onboarded).
 4. **Fallback**: every chosen port, only if you ticked it.
 5. Otherwise the job stops and names the WWN.
 
@@ -91,4 +91,4 @@ Each array REST call takes about half a second and the collection makes several 
 
 ## Things that are not there yet
 
-FC-NVMe and iSCSI attach, detaching or deleting volumes, editing or removing servers from a template, nameserver placement and zoning (fabrics can already be onboarded), host path checks, per-server templates.
+FC-NVMe and iSCSI attach, detaching or deleting volumes, editing or removing servers from a template, zoning, host path checks, per-server templates.

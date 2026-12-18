@@ -142,11 +142,27 @@
       register: toolkit_bootstrap_api
       when: (toolkit_bootstrap_jt_id | int) > 0
 
-    - name: Work out missing credentials
+    - name: Work out missing and unwanted credentials
       ansible.builtin.set_fact:
         toolkit_bootstrap_missing_creds: >-
           {{ toolkit_bootstrap_jt.credentials if (toolkit_bootstrap_jt_existing | length) == 0 else
              (toolkit_bootstrap_jt.credentials | difference(toolkit_bootstrap_api['items'] | map(attribute='id') | list)) }}
+        # Generated templates own their credential list: anything else (a deleted or replaced fabric),
+        # except the AAP credential, comes off first, as AAP allows one credential per type.
+        toolkit_bootstrap_unwanted_creds: >-
+          {{ [] if (toolkit_bootstrap_jt_existing | length) == 0 or not (toolkit_bootstrap_jt.credentials_exclusive | default(false))
+             else (toolkit_bootstrap_api['items'] | map(attribute='id') | list
+                   | difference(toolkit_bootstrap_jt.credentials + [toolkit_bootstrap_aap_cred.id | int])) }}
+
+    - name: Detach credentials no longer wanted
+      aap_api:
+        method: POST
+        path: "/job_templates/{{ toolkit_bootstrap_jt_id }}/credentials/"
+        body: "{{ {'id': toolkit_bootstrap_cred_id | int, 'disassociate': true} }}"
+      loop: "{{ toolkit_bootstrap_unwanted_creds }}"
+      loop_control:
+        loop_var: toolkit_bootstrap_cred_id
+      when: toolkit_bootstrap_apply | bool
 
     - name: Attach credentials
       aap_api:
@@ -161,7 +177,7 @@
     - name: Note credentials
       ansible.builtin.set_fact:
         toolkit_bootstrap_jt_notes: "{{ toolkit_bootstrap_jt_notes + ['credentials'] }}"
-      when: toolkit_bootstrap_missing_creds | length > 0
+      when: (toolkit_bootstrap_missing_creds + toolkit_bootstrap_unwanted_creds) | length > 0
 
 - name: Read labels
   aap_api:

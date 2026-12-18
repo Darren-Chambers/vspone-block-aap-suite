@@ -98,6 +98,27 @@
     toolkit_bootstrap_apply: true
     toolkit_bootstrap_report: []
 
+- name: Look up the SAN fabric credential types
+  aap_api:
+    all_pages: true
+    path: "/credential_types/?name__in={{ ['Storage Toolkit | Fabric A', 'Storage Toolkit | Fabric B'] | join(',') | urlencode }}"
+  register: vsp_array_refresh_fabric_types
+
+- name: Look up onboarded SAN fabrics
+  aap_api:
+    all_pages: true
+    path: >-
+      /credentials/?credential_type__in={{ vsp_array_refresh_fabric_types['items'] | map(attribute='id') | join(',') }}&order_by=name
+  register: vsp_array_refresh_fabric_creds
+  when: vsp_array_refresh_fabric_types['items'] | length > 0
+
+- name: Pick one fabric per slot
+  ansible.builtin.set_fact:
+    # One Fabric A and one Fabric B (the first by name if several): a template can hold one of each.
+    vsp_array_refresh_fabrics: >-
+      {{ vsp_array_refresh_fabric_creds.get('items', []) | groupby('credential_type')
+         | map(attribute='1') | map('first') | list }}
+
 - name: Create or update the array's Create and Attach template
   ansible.builtin.include_role:
     name: toolkit_bootstrap
@@ -113,7 +134,8 @@
       extra_vars:
         vol_hg_index: "{{ vsp_array_refresh_index }}"
       aap_credential: true
-      credentials: "{{ [vsp_array_refresh_cred[0].id | int] }}"
+      credentials: "{{ [vsp_array_refresh_cred[0].id | int] + (vsp_array_refresh_fabrics | map(attribute='id') | map('int') | list) }}"
+      credentials_exclusive: true
 
 - name: Report refresh
   ansible.builtin.debug:
@@ -125,3 +147,7 @@
         {{ (vsp_array_refresh_survey.spec[13].choices | length) - 1 }} FC ports,
         {{ vsp_array_refresh_inventory.servers | length }} FC servers,
         {{ vsp_array_refresh_inventory.server_groups | length }} server groups
+      - >-
+        {{ ('SAN fabrics: ' ~ (vsp_array_refresh_fabrics | map(attribute='name') | map('regex_replace', '^Storage Toolkit \| Fabric ', '')
+            | join(', ')) ~ ' (nameserver placement on)') if vsp_array_refresh_fabrics | length > 0
+           else 'SAN fabrics: none onboarded (placement by host groups, allowed ports or fallback)' }}

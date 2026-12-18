@@ -4,7 +4,7 @@
 
 `Storage Toolkit | Arrays | Refresh` reads **one array** (pick its credential at launch) and creates or updates that array's template, **`Storage Toolkit | Volumes | Create and Attach | <array>`**. Its survey lists the array's pools with free capacity, its FC target ports, and every FC server and server group from the `Storage Toolkit | Servers` inventory, showing where each server already has storage on this array. Refresh changes nothing on the array.
 
-It runs by itself, as a separate background job, after Bootstrap, Onboard, Register, Import and every Create and Attach *Apply*. Run it by hand only after changes made outside the toolkit (VSP360, Storage Navigator). It also stores a WWN → host group index in the template's extra variables, which Create and Attach uses to check placement before calling the array.
+It also attaches the onboarded SAN fabric credentials (one Fabric A, one Fabric B) to the template, so nameserver placement needs no extra choice at launch. It runs by itself, as a separate background job, after Bootstrap, Onboard, Register, Import and every Create and Attach *Apply*. Run it by hand only after changes made outside the toolkit (VSP360, Storage Navigator). It also stores a WWN → host group index in the template's extra variables, which Create and Attach uses to check placement before calling the array.
 
 ## Create and Attach (FC)
 
@@ -29,7 +29,7 @@ Nothing is guessed. For each WWN the first rule that gives an answer wins:
 
 1. **Existing host group**: the WWN is already in a host group of this server on the port.
 2. **Allowed ports**: `wwnsAllowedPorts` on the server record (only those that apply to this array). They only filter the ports you chose: with no ports chosen they are not used.
-3. **Nameserver**: the chosen ports in the same SAN fabric as the WWN (coming with switch onboarding).
+3. **Nameserver**: when SAN fabrics are onboarded, the chosen ports in the same fabric as the WWN. Both fabrics' nameservers are read at run time (in parallel with the array), and array ports are matched to fabrics by their WWNs, so no layout has to be maintained. A fabric that cannot be read is reported and its WWNs are placed by the other rules.
 4. **Fallback**: every chosen port, only if *Put it on every chosen port* is ticked. Otherwise the job stops and names the WWN.
 
 Rules whose data is missing are skipped. When switches are onboarded, allowed ports must also be in the WWN's fabric, or the job stops. The dry run shows each WWN, its ports and the rule that placed it:

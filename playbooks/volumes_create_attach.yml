@@ -22,6 +22,7 @@
   gather_facts: false
   vars_files:
     - vars/vsp_connection.yml
+    - vars/fabric_connection.yml
     - vars/aap_api.yml
   module_defaults:
     aap_api:
@@ -76,12 +77,30 @@
 
     - name: Check WWN placement (no array calls)
       ansible.builtin.set_fact:
-        vol_check: "{{ vol_answers | vsp_placement_check(vol_selection.servers, vol_hg_index, vsp_primary_serial | string) }}"
+        vol_check: >-
+          {{ vol_answers | vsp_placement_check(vol_selection.servers, vol_hg_index, vsp_primary_serial | string,
+                                               vsp_fabrics | length > 0) }}
 
     - name: Stop early on problems
       ansible.builtin.fail:
         msg: "{{ ['Nothing was changed:'] + vol_selection.errors + vol_check.errors }}"
       when: (vol_selection.errors + vol_check.errors) | length > 0
+
+    - name: Start reading the SAN fabrics' nameservers
+      tags: [fabric_check]
+      brocade.fos.brocade_list_obj_facts:
+        credential: "{{ vol_fabric.login }}"
+        vfid: "{{ vol_fabric.vfid }}"
+        module_name: brocade_name_server
+        list_name: fibrechannel_name_server
+      async: "{{ vol_async }}"
+      poll: 0
+      changed_when: false
+      loop: "{{ vsp_fabrics if vol_chosen_ports | length > 0 else [] }}"
+      loop_control:
+        loop_var: vol_fabric
+        label: "{{ vol_fabric.name }}"
+      register: vol_job_ns
 
     - name: Read the array
       tags: [array_check]
@@ -186,13 +205,39 @@
             fail_msg: The array at {{ vsp_primary_address }} is not serial {{ vsp_primary_serial }}.
             quiet: true
 
+    - name: Wait for the nameservers
+      tags: [fabric_check]
+      vsp_async_wait:
+        jid: "{{ vol_item.ansible_job_id }}"
+        timeout: "{{ vol_async }}"
+      loop: "{{ vol_job_ns.results | default([]) | selectattr('ansible_job_id', 'defined') | list }}"
+      loop_control:
+        loop_var: vol_item
+        label: "{{ vol_item.vol_fabric.name }}"
+      register: vol_ns_done
+      changed_when: false
+      failed_when: false
+
+    - name: Keep the nameservers (a fabric that could not be read is left out)
+      tags: [fabric_check]
+      ansible.builtin.set_fact:
+        vol_fabric_ns: >-
+          {{ dict(vol_ns_done.results | default([]) | rejectattr('failed', 'true')
+                  | map(attribute='vol_item.vol_fabric.name') | list
+                  | zip(vol_ns_done.results | default([]) | rejectattr('failed', 'true')
+                        | map(attribute='ansible_facts.fibrechannel_name_server', default=[]) | list)) }}
+        vol_fabric_unread: >-
+          {{ vol_ns_done.results | default([]) | selectattr('failed', 'true')
+             | map(attribute='vol_item.vol_fabric.name') | list }}
+
     - name: Plan
       ansible.builtin.set_fact:
         vol_stale: "{{ vol_check.existing | vsp_index_stale(vol_facts.host_groups) }}"
         vol_plan: >-
           {{ vol_answers | vsp_attach_plan(vol_selection.servers, vol_facts.pools, vol_facts.host_groups,
                                            vol_facts.free_ldev_ids, vol_facts.ports | default(none),
-                                           {'serial': vsp_primary_serial | string, 'nameserver': {}}) }}
+                                           {'serial': vsp_primary_serial | string,
+                                            'nameserver': vol_fabric_ns | default({}) | vsp_nameserver_map}) }}
 
     - name: Stop on problems
       ansible.builtin.fail:
@@ -202,6 +247,9 @@
     - name: Show the plan
       ansible.builtin.debug:
         msg: "{{ [('APPLY' if vol_apply | bool else 'DRY RUN') ~ ': ' ~ (vol_selection.servers | map(attribute='name') | join(', '))]
+                 + ((['Fabrics: ' ~ ((vol_fabric_ns | default({})).keys() | list + ((vol_fabric_unread | default([]))
+                     | map('regex_replace', '$', ' (could not be read: placed by the other rules)') | list)) | join(', ')])
+                    if (vol_fabric_ns | default({}) | length + vol_fabric_unread | default([]) | length) > 0 else [])
                  + (vol_plan.warnings | map('regex_replace', '^', 'WARNING: ') | list) + vol_plan.summary }}"
 
     - name: Make the changes

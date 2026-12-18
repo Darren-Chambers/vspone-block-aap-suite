@@ -1,0 +1,13 @@
+---
+# The SAN fabrics attached to the job (Storage Toolkit | Fabric A / Fabric B credentials), as
+# brocade.fos logins. Empty when no fabric credential is attached: the switches are optional.
+# brocade.fos hides fos_password in job output (no_log in its argument spec).
+vsp_fabrics: >-
+  {{ ([{'slot': 'A', 'name': vsp_fabric_a_name | default('') or 'Fabric A',
+        'login': {'fos_ip_addr': vsp_fabric_a_address, 'fos_user_name': vsp_fabric_a_username,
+                  'fos_password': vsp_fabric_a_password, 'https': vsp_fabric_a_https | default('self')},
+        'vfid': vsp_fabric_a_vfid | default('') | vsp_fos_vfid}] if vsp_fabric_a_address | default('') | length > 0 else [])
+     + ([{'slot': 'B', 'name': vsp_fabric_b_name | default('') or 'Fabric B',
+          'login': {'fos_ip_addr': vsp_fabric_b_address, 'fos_user_name': vsp_fabric_b_username,
+                    'fos_password': vsp_fabric_b_password, 'https': vsp_fabric_b_https | default('self')},
+          'vfid': vsp_fabric_b_vfid | default('') | vsp_fos_vfid}] if vsp_fabric_b_address | default('') | length > 0 else []) }}

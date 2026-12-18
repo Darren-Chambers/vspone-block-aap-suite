@@ -142,6 +142,8 @@ print(json.dumps({"vol_facts":{"pools":d["pools"],"ports":d["ports"],"host_group
                                "free_ldev_ids":[4660,4661,4662]},"vol_hg_index":index}))' "$ROOT/tests/integration/array_facts.json")"
 expect "refresh builds the array's template" "Refreshed Storage Toolkit | Volumes | Create and Attach | Test array" \
   arrays_refresh.yml "${INV[@]}" "${ARRAY[@]}" -e "{\"vsp_array_refresh_facts\": $FACTS}"
+expect "refresh attaches the onboarded fabrics" "SAN fabrics: CoE_FabX, CoE_FabZ (nameserver placement on)" \
+  arrays_refresh.yml "${INV[@]}" "${ARRAY[@]}" -e "{\"vsp_array_refresh_facts\": $FACTS}"
 expect "refresh needs an array credential"   "Pick one 'Storage Toolkit | Array Primary' credential" arrays_refresh.yml -e awx_job_id=501
 CA=(volumes_create_attach.yml "${INV[@]}" "${ARRAY[@]}" -e "$VOLFACTS" -e vol_name=app -e vol_count=2 -e vol_size=100
     -e "vol_pool='1: DP-Pool  (HDP, 10.0 TiB free of 20.0 TiB)'")
@@ -164,6 +166,18 @@ expect "template without the index is refused" "host group index that" \
   volumes_create_attach.yml "${INV[@]}" "${ARRAY[@]}" -e vol_name=app -e '{"vol_servers": ["Cork"]}'
 expect "placement is checked before any array read" "Leeds-HBA1 20000000AADDC801 (Leeds): can't work out" \
   "${CA[@]}" -e '{"vol_servers": ["Leeds"], "vol_ports": ["CL1-A"]}'
+
+FABRICS=(-e vsp_fabric_a_address=192.0.2.71 -e vsp_fabric_a_username=u -e vsp_fabric_a_password=p -e vsp_fabric_a_name=FabA
+         -e vsp_fabric_b_address=192.0.2.72 -e vsp_fabric_b_username=u -e vsp_fabric_b_password=p -e vsp_fabric_b_name=FabB
+         --skip-tags fabric_check
+         -e '{"vol_fabric_ns": {"FabA": [{"port_name": "20:00:00:00:aa:dd:c8:01"}, {"port_name": "50:06:0e:80:00:00:00:a1"}],
+                                "FabB": [{"port_name": "20:00:00:00:aa:dd:c8:02"}, {"port_name": "50:06:0e:80:00:00:00:a2"}]}}')
+LEEDS_PORTS='{"vol_servers": ["Leeds"], "vol_ports": ["CL1-A  (1 host groups)", "CL2-A  (1 host groups)"]}'
+expect "nameserver places each WWN in its fabric" "Leeds-HBA2 20000000AADDC802 -> CL2-A (fabric FabB, nameserver)" \
+  "${CA[@]}" "${FABRICS[@]}" -e "$LEEDS_PORTS"
+expect "plan lists the fabrics read"           "Fabrics: FabA, FabB" "${CA[@]}" "${FABRICS[@]}" -e "$LEEDS_PORTS"
+expect "a fabric that could not be read is said" "FabB (could not be read: placed by the other rules)" \
+  "${CA[@]}" "${FABRICS[@]}" -e "$LEEDS_PORTS" -e '{"vol_fabric_ns": {"FabA": [{"port_name": "20:00:00:00:aa:dd:c8:01"}, {"port_name": "50:06:0e:80:00:00:00:a1"}]}, "vol_fabric_unread": ["FabB"]}' -e '{"vol_fallback": ["Put it on every chosen port"]}'
 
 # ---------- Servers ----------
 CSV="$ROOT/docs/examples/servers_vsp360.csv"
